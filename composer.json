@@ -1,0 +1,17 @@
+{
+    "name": "attic/attic",
+    "description": "Read-only WordPress database audit with quarantine-based undo.",
+    "type": "wordpress-plugin",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": ">=8.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Attic\\": "src/"
+        }
+    },
+    "config": {
+        "allow-plugins": false
+    }
+}

@@ -1,0 +1,18 @@
+# Build artifacts
+dist/
+
+# Dependencies
+node_modules/
+vendor/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editors / IDE
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log

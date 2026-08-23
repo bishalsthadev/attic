@@ -1,0 +1,74 @@
+:root {
+	--attic-surface: #fff;
+	--attic-line: #dcdcde;
+	--attic-accent: #2271b1;
+	--attic-good: #00a32a;
+	--attic-warn: #dba617;
+	--attic-bad: #d63638;
+}
+
+.attic-aggregate {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 16px 0 0;
+	font-size: 13px;
+	color: #50575e;
+}
+
+.attic-card {
+	background: var(--attic-surface);
+	border: 1px solid var(--attic-line);
+	border-radius: 8px;
+	padding: 24px;
+	max-width: 720px;
+	margin-top: 16px;
+}
+
+.attic-muted {
+	color: #646970;
+}
+
+.attic-progress {
+	margin-top: 8px;
+}
+
+.attic-progress__bar {
+	height: 10px;
+	background: #f0f0f1;
+	border-radius: 100px;
+	overflow: hidden;
+}
+
+.attic-progress__fill {
+	display: block;
+	height: 100%;
+	width: 0%;
+	background: var(--attic-accent);
+	border-radius: 100px;
+	transition: width 0.25s ease;
+}
+
+.attic-progress__label {
+	font-size: 13px;
+	color: #50575e;
+	margin: 10px 0 0;
+}
+
+.attic-summary {
+	margin-top: 20px;
+	padding-top: 20px;
+	border-top: 1px solid var(--attic-line);
+}
+
+.attic-chip {
+	display: inline-block;
+	padding: 4px 12px;
+	border-radius: 100px;
+	font-weight: 600;
+	font-size: 13px;
+}
+
+.attic-chip--ok { background: #edfaef; color: var(--attic-good); }
+.attic-chip--warn { background: #fcf9e8; color: #996800; }
+.attic-chip--bad { background: #fcf0f1; color: var(--attic-bad); }
