@@ -25,19 +25,19 @@ final class FindingsTable extends \WP_List_Table {
 	public function get_columns(): array {
 		return [
 			'cb'          => '<input type="checkbox" />',
-			'target_key'  => __( 'Item', 'attic' ),
-			'rule'        => __( 'Rule', 'attic' ),
-			'size_bytes'  => __( 'Size', 'attic' ),
-			'confidence'  => __( 'Confidence', 'attic' ),
-			'attributed'  => __( 'Attribution', 'attic' ),
-			'references'  => __( 'Code refs', 'attic' ),
-			'evidence'    => __( 'Evidence', 'attic' ),
+			'target_key'  => __( 'Item', 'attic-safe-database-audit' ),
+			'rule'        => __( 'Rule', 'attic-safe-database-audit' ),
+			'size_bytes'  => __( 'Size', 'attic-safe-database-audit' ),
+			'confidence'  => __( 'Confidence', 'attic-safe-database-audit' ),
+			'attributed'  => __( 'Attribution', 'attic-safe-database-audit' ),
+			'references'  => __( 'Code refs', 'attic-safe-database-audit' ),
+			'evidence'    => __( 'Evidence', 'attic-safe-database-audit' ),
 		];
 	}
 
 	public function get_bulk_actions(): array {
 		return [
-			'quarantine' => __( 'Quarantine selected', 'attic' ),
+			'quarantine' => __( 'Quarantine selected', 'attic-safe-database-audit' ),
 		];
 	}
 
@@ -121,7 +121,7 @@ final class FindingsTable extends \WP_List_Table {
 			case 'attributed':
 				return $item->attributed_slug
 					? esc_html( $item->attributed_slug . ' (' . $item->attributed_state . ')' )
-					: '<em>' . esc_html__( 'unknown', 'attic' ) . '</em>';
+					: '<em>' . esc_html__( 'unknown', 'attic-safe-database-audit' ) . '</em>';
 			case 'references':
 				return (int) $item->code_refs . ' / ' . (int) $item->prefix_refs;
 			case 'evidence':
@@ -142,6 +142,6 @@ final class FindingsTable extends \WP_List_Table {
 	}
 
 	public function no_items(): void {
-		esc_html_e( 'No findings. Nothing was flagged.', 'attic' );
+		esc_html_e( 'No findings. Nothing was flagged.', 'attic-safe-database-audit' );
 	}
 }

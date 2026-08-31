@@ -45,7 +45,7 @@ final class StrandedTransients implements Rule {
 	}
 
 	public function label(): string {
-		return __( 'Stranded transients', 'attic' );
+		return __( 'Stranded transients', 'attic-safe-database-audit' );
 	}
 
 	public function target_type(): string {
@@ -131,7 +131,7 @@ final class StrandedTransients implements Rule {
 					'timeout_row'  => $row->option_name,
 					'expired_at'   => gmdate( 'Y-m-d H:i:s', (int) $row->option_value ),
 					'scope'        => $is_site ? 'site' : 'blog',
-					'pair_removal' => __( 'Both the value row and the timeout row are removed together.', 'attic' ),
+					'pair_removal' => __( 'Both the value row and the timeout row are removed together.', 'attic-safe-database-audit' ),
 				],
 			);
 		}
@@ -246,7 +246,7 @@ final class StrandedTransients implements Rule {
 				confidence: Finding::CONF_INFO,
 				evidence: [
 					'reason' => 'large_transient_without_timeout',
-					'note'   => __( 'Legitimate but large; informational only.', 'attic' ),
+					'note'   => __( 'Legitimate but large; informational only.', 'attic-safe-database-audit' ),
 				],
 			);
 		}

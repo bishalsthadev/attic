@@ -23,7 +23,7 @@ final class AutoloadBloat implements Rule {
 	}
 
 	public function label(): string {
-		return __( 'Autoloaded option bloat', 'attic' );
+		return __( 'Autoloaded option bloat', 'attic-safe-database-audit' );
 	}
 
 	public function target_type(): string {
@@ -96,7 +96,7 @@ final class AutoloadBloat implements Rule {
 					'reason'           => 'size_above_floor',
 					'floor_bytes'      => $floor,
 					'reference_scan'   => 'pending',
-					'reference_note'   => __( 'Code references have not been checked yet; confidence stays at review until reference scanning runs.', 'attic' ),
+					'reference_note'   => __( 'Code references have not been checked yet; confidence stays at review until reference scanning runs.', 'attic-safe-database-audit' ),
 					'tracked_requests' => null,
 				],
 			);

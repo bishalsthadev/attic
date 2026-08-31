@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class SettingsPage {
 
-	public const OPTION_GROUP = 'attic';
+	public const OPTION_GROUP = 'attic-safe-database-audit';
 
 	public static function init(): void {
 		register_setting(
@@ -28,16 +28,16 @@ final class SettingsPage {
 
 		add_settings_section(
 			'attic_section_main',
-			__( 'Scanning thresholds', 'attic' ),
+			__( 'Scanning thresholds', 'attic-safe-database-audit' ),
 			static function (): void {
-				echo '<p class="description">' . esc_html__( 'A read-only audit. Nothing here changes your database until you take an explicit, confirmed action.', 'attic' ) . '</p>';
+				echo '<p class="description">' . esc_html__( 'A read-only audit. Nothing here changes your database until you take an explicit, confirmed action.', 'attic-safe-database-audit' ) . '</p>';
 			},
 			self::OPTION_GROUP
 		);
 
 		add_settings_field(
 			'autoload_size_floor',
-			__( 'Autoload size floor', 'attic' ),
+			__( 'Autoload size floor', 'attic-safe-database-audit' ),
 			[ self::class, 'field_autoload_size_floor' ],
 			self::OPTION_GROUP,
 			'attic_section_main'
@@ -45,7 +45,7 @@ final class SettingsPage {
 
 		add_settings_field(
 			'purge_after_days',
-			__( 'Quarantine purge window', 'attic' ),
+			__( 'Quarantine purge window', 'attic-safe-database-audit' ),
 			[ self::class, 'field_purge_after_days' ],
 			self::OPTION_GROUP,
 			'attic_section_main'
@@ -53,7 +53,7 @@ final class SettingsPage {
 
 		add_settings_field(
 			'usage_min_days',
-			__( 'Usage window', 'attic' ),
+			__( 'Usage window', 'attic-safe-database-audit' ),
 			[ self::class, 'field_usage_min_days' ],
 			self::OPTION_GROUP,
 			'attic_section_main'
@@ -61,7 +61,7 @@ final class SettingsPage {
 
 		add_settings_field(
 			'custom_protected_options',
-			__( 'Protected options', 'attic' ),
+			__( 'Protected options', 'attic-safe-database-audit' ),
 			[ self::class, 'field_custom_protected_options' ],
 			self::OPTION_GROUP,
 			'attic_section_main'
@@ -69,7 +69,7 @@ final class SettingsPage {
 
 		add_settings_field(
 			'keep_data_on_uninstall',
-			__( 'Uninstall', 'attic' ),
+			__( 'Uninstall', 'attic-safe-database-audit' ),
 			[ self::class, 'field_keep_data_on_uninstall' ],
 			self::OPTION_GROUP,
 			'attic_section_main'
@@ -114,7 +114,7 @@ final class SettingsPage {
 			'<input type="number" name="%s[autoload_size_floor_kb]" value="%d" min="1" max="1024" class="small-text" /> %s',
 			esc_attr( Settings::OPTION ),
 			esc_attr( (string) (int) ( Settings::load()->autoload_size_floor() / 1024 ) ),
-			esc_html__( 'KB — options loading on every request above this size get flagged.', 'attic' )
+			esc_html__( 'KB — options loading on every request above this size get flagged.', 'attic-safe-database-audit' )
 		);
 	}
 
@@ -123,7 +123,7 @@ final class SettingsPage {
 			'<input type="number" name="%s[purge_after_days]" value="%d" min="1" max="365" class="small-text" /> %s',
 			esc_attr( Settings::OPTION ),
 			esc_attr( (string) Settings::load()->purge_after_days() ),
-			esc_html__( 'days before un-restored batches are purged. Table purges drop data permanently.', 'attic' )
+			esc_html__( 'days before un-restored batches are purged. Table purges drop data permanently.', 'attic-safe-database-audit' )
 		);
 	}
 
@@ -132,7 +132,7 @@ final class SettingsPage {
 			'<input type="number" name="%s[usage_min_days]" value="%d" min="1" max="90" class="small-text" /> %s',
 			esc_attr( Settings::OPTION ),
 			esc_attr( (string) Settings::load()->usage_min_days() ),
-			esc_html__( 'days an autoloaded option must go unread before promotion to high confidence.', 'attic' )
+			esc_html__( 'days an autoloaded option must go unread before promotion to high confidence.', 'attic-safe-database-audit' )
 		);
 	}
 
@@ -142,7 +142,7 @@ final class SettingsPage {
 			<p class="description">%s</p>',
 			esc_attr( Settings::OPTION ),
 			esc_textarea( implode( "\n", Settings::load()->custom_protected_options() ) ),
-			esc_html__( 'One option name per line. Never flagged, in addition to the hard-coded core list and the attic_protected_options filter.', 'attic' )
+			esc_html__( 'One option name per line. Never flagged, in addition to the hard-coded core list and the attic_protected_options filter.', 'attic-safe-database-audit' )
 		);
 	}
 
@@ -151,24 +151,24 @@ final class SettingsPage {
 			'<label><input type="checkbox" name="%s[keep_data_on_uninstall]" %s /> %s</label>',
 			esc_attr( Settings::OPTION ),
 			checked( Settings::load()->keep_data_on_uninstall(), true, false ),
-			esc_html__( 'Keep scan history and quarantine data when the plugin is deleted', 'attic' )
+			esc_html__( 'Keep scan history and quarantine data when the plugin is deleted', 'attic-safe-database-audit' )
 		);
 	}
 
 	public static function render(): void {
 		if ( ! Caps::current_user_can() ) {
-			wp_die( esc_html__( 'Permission denied.', 'attic' ) );
+			wp_die( esc_html__( 'Permission denied.', 'attic-safe-database-audit' ) );
 		}
 		?>
 		<div class="wrap attic-wrap">
-			<h1><?php esc_html_e( 'Attic — Settings', 'attic' ); ?></h1>
+			<h1><?php esc_html_e( 'Attic — Settings', 'attic-safe-database-audit' ); ?></h1>
 			<p>
 				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . Menu::PAGE_SLUG ) ); ?>">
-					<?php esc_html_e( '← Back to scan', 'attic' ); ?>
+					<?php esc_html_e( '← Back to scan', 'attic-safe-database-audit' ); ?>
 				</a>
 				&nbsp;|&nbsp;
 				<a href="<?php echo esc_url( QuarantinePage::url() ); ?>">
-					<?php esc_html_e( 'Quarantine', 'attic' ); ?>
+					<?php esc_html_e( 'Quarantine', 'attic-safe-database-audit' ); ?>
 				</a>
 			</p>
 

@@ -4,7 +4,7 @@ Tags: database, audit, cleanup, performance, optimization
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.0
+Stable tag: 1.0.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -66,5 +66,5 @@ Single-site and subdirectory multisite installs work. Network-wide fleet scannin
 
 == Changelog ==
 
-= 0.1.0 =
-* Initial development release: five detection rules, budgeted scan engine, reference scanning, quarantine with batch restore, attribution map.
+= 1.0.0 =
+* Initial plugin release: read-only database audit with quarantine-based undo, five detection rules, budgeted scan engine, reference scanning, quarantine with batch restore, and attribution map.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Attic — Safe Database Audit
  * Description:       A read-only database audit that quarantines instead of deleting, and searches your code before it calls anything orphaned.
- * Version:           0.1.0
+ * Version:           1.0.0
  * Requires at least: 6.5
  * Tested up to:      7.1
  * Requires PHP:      8.1
@@ -10,12 +10,12 @@
  * Author URI:        https://profiles.wordpress.org/rainynewt/
  * License:           GPL v3 or later
  * License URI:       https://www.gnu.org/licenses/gpl-3.0.html
- * Text Domain:       attic
+ * Text Domain:       attic-safe-database-audit
  */
 
 namespace Attic;
 
-const ATTIC_VERSION    = '0.1.0';
+const ATTIC_VERSION    = '1.0.0';
 const ATTIC_DB_VERSION = '1';
 const ATTIC_FILE       = __FILE__;
 
@@ -30,7 +30,7 @@ if ( version_compare( PHP_VERSION, '8.1.0', '<' ) ) {
 		static function () {
 			printf(
 				'<div class="notice notice-error"><p>%s</p></div>',
-				esc_html__( 'Attic requires PHP 8.1 or newer.', 'attic' )
+				esc_html__( 'Attic requires PHP 8.1 or newer.', 'attic-safe-database-audit' )
 			);
 		}
 	);
@@ -45,7 +45,7 @@ if ( isset( $wp_version ) && version_compare( $wp_version, '6.5', '<' ) ) {
 		static function () {
 			printf(
 				'<div class="notice notice-error"><p>%s</p></div>',
-				esc_html__( 'Attic requires WordPress 6.5 or newer.', 'attic' )
+				esc_html__( 'Attic requires WordPress 6.5 or newer.', 'attic-safe-database-audit' )
 			);
 		}
 	);

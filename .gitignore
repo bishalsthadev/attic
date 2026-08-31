@@ -1,6 +1,9 @@
 # Build artifacts
 dist/
 
+# WordPress.org assets (banners, icons)
+.wordpress/
+
 # Dependencies
 node_modules/
 vendor/

@@ -277,7 +277,7 @@ final class Scanner {
 			'scan_id'         => $scan_id,
 			'done'            => $is_done,
 			'progress'        => $progress,
-			'phase_label'     => $is_done ? __( 'Scan complete', 'attic' ) : $current_rule,
+			'phase_label'     => $is_done ? __( 'Scan complete', 'attic-safe-database-audit' ) : $current_rule,
 			'findings_so_far' => $findings_so_far,
 
 			// Aggregate autoload figures for the summary chip. The cursor

@@ -33,7 +33,7 @@ final class GhostCron implements Rule {
 	}
 
 	public function label(): string {
-		return __( 'Ghost cron events', 'attic' );
+		return __( 'Ghost cron events', 'attic-safe-database-audit' );
 	}
 
 	public function target_type(): string {
@@ -110,7 +110,7 @@ final class GhostCron implements Rule {
 				attributed_state: $absent_from_disk ? 'absent' : ( $attributed ? 'installed' : 'unknown' ),
 				evidence: [
 					'reason'         => 'no_registered_callback',
-					'timing_note'    => __( 'Callback registration is contextual; a bare negative stays at review unless the owner is absent from disk.', 'attic' ),
+					'timing_note'    => __( 'Callback registration is contextual; a bare negative stays at review unless the owner is absent from disk.', 'attic-safe-database-audit' ),
 					'next_run'       => $hooks[ $hook ]['next_run'],
 					'event_count'    => $hooks[ $hook ]['count'] ?? 1,
 					'args'           => $hooks[ $hook ]['args'],

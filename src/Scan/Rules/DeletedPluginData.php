@@ -26,7 +26,7 @@ final class DeletedPluginData implements Rule {
 	}
 
 	public function label(): string {
-		return __( 'Leftovers from deleted plugins', 'attic' );
+		return __( 'Leftovers from deleted plugins', 'attic-safe-database-audit' );
 	}
 
 	public function target_type(): string {
@@ -117,7 +117,7 @@ final class DeletedPluginData implements Rule {
 				'reason'         => 'owner_absent_from_disk',
 				'owner'          => $slug,
 				'reference_scan' => 'pending',
-				'reference_note' => __( 'wp-content has not been searched for this name yet.', 'attic' ),
+				'reference_note' => __( 'wp-content has not been searched for this name yet.', 'attic-safe-database-audit' ),
 			],
 		);
 	}

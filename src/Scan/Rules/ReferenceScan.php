@@ -32,7 +32,7 @@ final class ReferenceScan implements Rule {
 	}
 
 	public function label(): string {
-		return __( 'Reference scanning', 'attic' );
+		return __( 'Reference scanning', 'attic-safe-database-audit' );
 	}
 
 	public function target_type(): string {
@@ -202,7 +202,7 @@ final class ReferenceScan implements Rule {
 
 			if ( $unverified ) {
 				$evidence['unverified'] = true;
-				$evidence['note']       = __( 'The filesystem could not be read; this finding was not verified against your code.', 'attic' );
+				$evidence['note']       = __( 'The filesystem could not be read; this finding was not verified against your code.', 'attic-safe-database-audit' );
 			}
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- targeted update of one finding row.
@@ -260,7 +260,7 @@ final class ReferenceScan implements Rule {
 			$evidence               = json_decode( (string) $row['evidence'], true );
 			$evidence               = is_array( $evidence ) ? $evidence : [];
 			$evidence['unverified'] = true;
-			$evidence['note']       = __( 'The filesystem could not be read; nothing was verified against your code.', 'attic' );
+			$evidence['note']       = __( 'The filesystem could not be read; nothing was verified against your code.', 'attic-safe-database-audit' );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see above.
 			$wpdb->update(
 				"{$wpdb->prefix}attic_findings",

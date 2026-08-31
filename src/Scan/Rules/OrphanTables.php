@@ -20,7 +20,7 @@ final class OrphanTables implements Rule {
 	}
 
 	public function label(): string {
-		return __( 'Orphaned tables', 'attic' );
+		return __( 'Orphaned tables', 'attic-safe-database-audit' );
 	}
 
 	public function target_type(): string {
@@ -113,7 +113,7 @@ final class OrphanTables implements Rule {
 					'estimated_rows'   => $table['rows'],
 					'reclaimable'      => size_format( $table['bytes'] ),
 					'reference_scan'   => 'pending',
-					'reference_note'   => __( 'Table suffix was not searched against wp-content yet.', 'attic' ),
+					'reference_note'   => __( 'Table suffix was not searched against wp-content yet.', 'attic-safe-database-audit' ),
 				],
 			);
 		}

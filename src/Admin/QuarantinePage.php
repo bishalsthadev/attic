@@ -11,7 +11,7 @@ final class QuarantinePage {
 
 	public static function handle_restore(): void {
 		if ( ! Caps::current_user_can() ) {
-			wp_die( esc_html__( 'Permission denied.', 'attic' ) );
+			wp_die( esc_html__( 'Permission denied.', 'attic-safe-database-audit' ) );
 		}
 
 		check_admin_referer( 'attic_restore_batch' );
@@ -47,7 +47,7 @@ final class QuarantinePage {
 		global $wpdb;
 
 		if ( ! Caps::current_user_can() ) {
-			wp_die( esc_html__( 'Permission denied.', 'attic' ) );
+			wp_die( esc_html__( 'Permission denied.', 'attic-safe-database-audit' ) );
 		}
 
 		Quarantine::purge_batch(); // Lazy purge of anything past its undo window.
@@ -66,7 +66,7 @@ final class QuarantinePage {
 		if ( isset( $_GET['restored'] ) ) {
 			$notice = sprintf(
 				/* translators: 1: restored count, 2: skipped count */
-				esc_html__( 'Restored %1$d item(s); %2$d skipped (already re-created).', 'attic' ),
+				esc_html__( 'Restored %1$d item(s); %2$d skipped (already re-created).', 'attic-safe-database-audit' ),
 				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only counter covered by the redirect flow.
 				absint( wp_unslash( $_GET['restored'] ) ),
 				// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- display-only counters; absint below.
@@ -76,7 +76,7 @@ final class QuarantinePage {
 			if ( absint( wp_unslash( $_GET['erred'] ?? 0 ) ) > 0 ) {
 				$notice .= ' ' . sprintf(
 					/* translators: %d: error count */
-					esc_html__( '%d item(s) failed — check the log.', 'attic' ),
+					esc_html__( '%d item(s) failed — check the log.', 'attic-safe-database-audit' ),
 					// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- display-only counters; absint below.
 					absint( wp_unslash( $_GET['erred'] ?? 0 ) )
 				);
@@ -84,14 +84,14 @@ final class QuarantinePage {
 		}
 		?>
 		<div class="wrap attic-wrap">
-			<h1><?php esc_html_e( 'Attic — Quarantine', 'attic' ); ?></h1>
+			<h1><?php esc_html_e( 'Attic — Quarantine', 'attic-safe-database-audit' ); ?></h1>
 			<p>
 				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . Menu::PAGE_SLUG ) ); ?>">
-					<?php esc_html_e( '← Back to scan', 'attic' ); ?>
+					<?php esc_html_e( '← Back to scan', 'attic-safe-database-audit' ); ?>
 				</a>
 				&nbsp;|&nbsp;
 				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . Menu::PAGE_SLUG . '&view=findings' ) ); ?>">
-					<?php esc_html_e( 'Findings', 'attic' ); ?>
+					<?php esc_html_e( 'Findings', 'attic-safe-database-audit' ); ?>
 				</a>
 			</p>
 
@@ -103,7 +103,7 @@ final class QuarantinePage {
 				<?php
 				printf(
 					/* translators: %d: purge window in days */
-					esc_html__( 'Every action here is reversible. Batches are purged automatically after %d days.', 'attic' ),
+					esc_html__( 'Every action here is reversible. Batches are purged automatically after %d days.', 'attic-safe-database-audit' ),
 					(int) Settings::load()->purge_after_days()
 				);
 				?>
@@ -112,16 +112,16 @@ final class QuarantinePage {
 			<table class="widefat striped">
 				<thead>
 					<tr>
-						<th><?php esc_html_e( 'Batch', 'attic' ); ?></th>
-						<th><?php esc_html_e( 'Created', 'attic' ); ?></th>
-						<th><?php esc_html_e( 'Items', 'attic' ); ?></th>
-						<th><?php esc_html_e( 'Purge after', 'attic' ); ?></th>
-						<th><?php esc_html_e( 'Action', 'attic' ); ?></th>
+						<th><?php esc_html_e( 'Batch', 'attic-safe-database-audit' ); ?></th>
+						<th><?php esc_html_e( 'Created', 'attic-safe-database-audit' ); ?></th>
+						<th><?php esc_html_e( 'Items', 'attic-safe-database-audit' ); ?></th>
+						<th><?php esc_html_e( 'Purge after', 'attic-safe-database-audit' ); ?></th>
+						<th><?php esc_html_e( 'Action', 'attic-safe-database-audit' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
 				<?php if ( ! $batches ) : ?>
-					<tr><td colspan="5"><?php esc_html_e( 'Nothing has been quarantined yet.', 'attic' ); ?></td></tr>
+					<tr><td colspan="5"><?php esc_html_e( 'Nothing has been quarantined yet.', 'attic-safe-database-audit' ); ?></td></tr>
 				<?php endif; ?>
 				<?php foreach ( (array) $batches as $batch ) : ?>
 					<tr>
@@ -132,16 +132,16 @@ final class QuarantinePage {
 						<td>
 							<?php if ( ! $batch->restored_at && (int) $batch->items_present > 0 ) : ?>
 								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"
-									onsubmit="return confirm('<?php echo esc_js( sprintf( /* translators: %d: item count */ __( 'Restore all %d item(s) in this batch?', 'attic' ), (int) $batch->items_present ) ); ?>');">
+									onsubmit="return confirm('<?php echo esc_js( sprintf( /* translators: %d: item count */ __( 'Restore all %d item(s) in this batch?', 'attic-safe-database-audit' ), (int) $batch->items_present ) ); ?>');">
 									<input type="hidden" name="action" value="attic_restore_batch" />
 									<input type="hidden" name="batch_id" value="<?php echo (int) $batch->id; ?>" />
 									<?php wp_nonce_field( 'attic_restore_batch' ); ?>
-									<button type="submit" class="button"><?php esc_html_e( 'Restore batch', 'attic' ); ?></button>
+									<button type="submit" class="button"><?php esc_html_e( 'Restore batch', 'attic-safe-database-audit' ); ?></button>
 								</form>
 							<?php elseif ( $batch->restored_at ) : ?>
-								<em><?php echo esc_html__( 'Restored', 'attic' ) . ' ' . esc_html( $batch->restored_at ); ?></em>
+								<em><?php echo esc_html__( 'Restored', 'attic-safe-database-audit' ) . ' ' . esc_html( $batch->restored_at ); ?></em>
 							<?php else : ?>
-								<em><?php esc_html_e( 'Empty', 'attic' ); ?></em>
+								<em><?php esc_html_e( 'Empty', 'attic-safe-database-audit' ); ?></em>
 							<?php endif; ?>
 						</td>
 					</tr>

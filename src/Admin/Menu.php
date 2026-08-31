@@ -7,7 +7,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Menu {
 
-	public const PAGE_SLUG = 'attic';
+	public const PAGE_SLUG = 'attic-safe-database-audit';
 
 	public static function init(): void {
 		add_action( 'admin_menu', [ self::class, 'register' ] );
@@ -18,8 +18,8 @@ final class Menu {
 
 	public static function register(): void {
 		add_management_page(
-			__( 'Attic — Database Audit', 'attic' ),
-			__( 'Attic', 'attic' ),
+			__( 'Attic — Database Audit', 'attic-safe-database-audit' ),
+			__( 'Attic', 'attic-safe-database-audit' ),
 			Caps::manage(),
 			self::PAGE_SLUG,
 			[ ScanPage::class, 'render' ]
@@ -55,12 +55,12 @@ final class Menu {
 				'findingsUrl' => admin_url( 'tools.php?page=' . self::PAGE_SLUG . '&view=findings' ),
 				'purgeDays' => \Attic\Support\Settings::load()->purge_after_days(),
 				'i18n'    => [
-					'starting'  => __( 'Starting…', 'attic' ),
-					'complete'  => __( 'Scan complete.', 'attic' ),
-					'error'     => __( 'Scan failed. Check the PHP error log.', 'attic' ),
-					'findings'  => __( 'View findings', 'attic' ),
+					'starting'  => __( 'Starting…', 'attic-safe-database-audit' ),
+					'complete'  => __( 'Scan complete.', 'attic-safe-database-audit' ),
+					'error'     => __( 'Scan failed. Check the PHP error log.', 'attic-safe-database-audit' ),
+					'findings'  => __( 'View findings', 'attic-safe-database-audit' ),
 					/* translators: 1: item count, 2: undo window days */
-					'confirmQuarantine' => __( 'Quarantine %1$s item(s)? Restorable from Quarantine for %2$s days.', 'attic' ),
+					'confirmQuarantine' => __( 'Quarantine %1$s item(s)? Restorable from Quarantine for %2$s days.', 'attic-safe-database-audit' ),
 				],
 			]
 		);

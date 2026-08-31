@@ -10,7 +10,7 @@ final class ScanPage {
 
 	public static function render(): void {
 		if ( ! Caps::current_user_can() ) {
-			wp_die( esc_html__( 'You do not have permission to run Attic scans.', 'attic' ) );
+			wp_die( esc_html__( 'You do not have permission to run Attic scans.', 'attic-safe-database-audit' ) );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET param switching between read-only views.
@@ -71,24 +71,24 @@ final class ScanPage {
 				esc_html(
 					sprintf(
 						/* translators: 1: count, 2: date */
-						__( 'Quarantined %1$d item(s). Restorable from Quarantine until %2$s.', 'attic' ),
+						__( 'Quarantined %1$d item(s). Restorable from Quarantine until %2$s.', 'attic-safe-database-audit' ),
 						(int) sanitize_key( wp_unslash( $_GET['quarantined'] ) ),
 						$purge_on
 					) . ' ' .
-					__( 'Manage in Quarantine.', 'attic' )
+					__( 'Manage in Quarantine.', 'attic-safe-database-audit' )
 				)
 			);
 		}
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e( 'Attic — Findings', 'attic' ); ?></h1>
+			<h1><?php esc_html_e( 'Attic — Findings', 'attic-safe-database-audit' ); ?></h1>
 			<p>
 				<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . Menu::PAGE_SLUG ) ); ?>">
-					<?php esc_html_e( '← Back to scan', 'attic' ); ?>
+					<?php esc_html_e( '← Back to scan', 'attic-safe-database-audit' ); ?>
 				</a>
 				&nbsp;|&nbsp;
 				<a href="<?php echo esc_url( \Attic\Admin\QuarantinePage::url() ); ?>">
-					<?php esc_html_e( 'Quarantine', 'attic' ); ?>
+					<?php esc_html_e( 'Quarantine', 'attic-safe-database-audit' ); ?>
 				</a>
 			</p>
 			<form method="post">
@@ -105,17 +105,17 @@ final class ScanPage {
 		$floor = Settings::load()->autoload_size_floor();
 		?>
 		<div class="wrap attic-wrap">
-			<h1><?php esc_html_e( 'Attic — Database Audit', 'attic' ); ?></h1>
+			<h1><?php esc_html_e( 'Attic — Database Audit', 'attic-safe-database-audit' ); ?></h1>
 
 			<?php self::autoload_chip(); ?>
 
 			<div class="attic-card">
-				<h2><?php esc_html_e( 'Autoloaded options', 'attic' ); ?></h2>
+				<h2><?php esc_html_e( 'Autoloaded options', 'attic-safe-database-audit' ); ?></h2>
 				<p class="attic-muted">
 					<?php
 					printf(
 						/* translators: %s: size threshold in KB */
-						esc_html__( 'A read-only scan. Nothing changes until you take an explicit, confirmed action. Flags autoloaded options above %s KB and reports the aggregate against Site Health\u0027s 800 KB line.', 'attic' ),
+						esc_html__( 'A read-only scan. Nothing changes until you take an explicit, confirmed action. Flags autoloaded options above %s KB and reports the aggregate against Site Health\u0027s 800 KB line.', 'attic-safe-database-audit' ),
 						esc_html( (string) (int) ( $floor / 1024 ) )
 					);
 					?>
@@ -123,17 +123,17 @@ final class ScanPage {
 
 				<p>
 					<button type="button" class="button button-primary button-hero" id="attic-start-scan">
-						<?php esc_html_e( 'Run scan', 'attic' ); ?>
+						<?php esc_html_e( 'Run scan', 'attic-safe-database-audit' ); ?>
 					</button>
 					&nbsp;
 					<a class="button" href="<?php echo esc_url( admin_url( 'tools.php?page=' . Menu::PAGE_SLUG . '&view=findings' ) ); ?>">
-						<?php esc_html_e( 'Findings', 'attic' ); ?>
+						<?php esc_html_e( 'Findings', 'attic-safe-database-audit' ); ?>
 					</a>
 					<a class="button" href="<?php echo esc_url( QuarantinePage::url() ); ?>">
-						<?php esc_html_e( 'Quarantine', 'attic' ); ?>
+						<?php esc_html_e( 'Quarantine', 'attic-safe-database-audit' ); ?>
 					</a>
 					<a class="button" href="<?php echo esc_url( SettingsPage::url() ); ?>">
-						<?php esc_html_e( 'Settings', 'attic' ); ?>
+						<?php esc_html_e( 'Settings', 'attic-safe-database-audit' ); ?>
 					</a>
 				</p>
 
@@ -172,8 +172,8 @@ final class ScanPage {
 		$limit  = 800 * 1024;
 		$tone   = $total >= $limit ? 'bad' : 'ok';
 		$label  = $total >= $limit
-			? __( 'over Site Health limit', 'attic' )
-			: __( 'within Site Health limit', 'attic' );
+			? __( 'over Site Health limit', 'attic-safe-database-audit' )
+			: __( 'within Site Health limit', 'attic-safe-database-audit' );
 
 		printf(
 			'<div id="attic-summary-chip" class="attic-aggregate" data-total="%1$d" data-count="%2$d">
@@ -186,7 +186,7 @@ final class ScanPage {
 			esc_html( size_format( $total ) . ' — ' . $label ),
 			sprintf(
 				/* translators: 1: option count */
-				esc_html__( 'autoloaded across %s options on the last scan.', 'attic' ),
+				esc_html__( 'autoloaded across %s options on the last scan.', 'attic-safe-database-audit' ),
 				esc_html( number_format_i18n( $count ) )
 			)
 		);
@@ -204,14 +204,14 @@ final class ScanPage {
 			return;
 		}
 		?>
-		<h2><?php esc_html_e( 'Recent scans', 'attic' ); ?></h2>
+		<h2><?php esc_html_e( 'Recent scans', 'attic-safe-database-audit' ); ?></h2>
 		<table class="widefat striped">
 			<thead>
 				<tr>
-					<th><?php esc_html_e( 'Scan', 'attic' ); ?></th>
-					<th><?php esc_html_e( 'Started', 'attic' ); ?></th>
-					<th><?php esc_html_e( 'Finished', 'attic' ); ?></th>
-					<th><?php esc_html_e( 'Status', 'attic' ); ?></th>
+					<th><?php esc_html_e( 'Scan', 'attic-safe-database-audit' ); ?></th>
+					<th><?php esc_html_e( 'Started', 'attic-safe-database-audit' ); ?></th>
+					<th><?php esc_html_e( 'Finished', 'attic-safe-database-audit' ); ?></th>
+					<th><?php esc_html_e( 'Status', 'attic-safe-database-audit' ); ?></th>
 				</tr>
 			</thead>
 			<tbody>
