@@ -1,5 +1,6 @@
 # Build artifacts
 dist/
+release/
 
 # WordPress.org assets (banners, icons)
 .wordpress/

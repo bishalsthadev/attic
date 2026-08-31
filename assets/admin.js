@@ -2,7 +2,8 @@
 	'use strict';
 
 	var cfg = window.AtticAdmin || {};
-	var startBtn, progressWrap, fill, label, summary;
+	var startBtn, stopBtn, progressWrap, fill, label, summary;
+	var currentScanId = 0;
 
 	function el(id) {
 		return document.getElementById(id);
@@ -45,17 +46,28 @@
 	}
 
 	function renderSummary(scanId) {
+		progressWrap.hidden = true;
+		stopBtn.hidden = true;
 		summary.hidden = false;
 		summary.innerHTML =
 			'<p><strong>' + cfg.i18n.complete + '</strong></p>' +
 			'<p><a class="button button-secondary" href="' + cfg.findingsUrl +
 			'&scan=' + scanId + '">' + cfg.i18n.findings + '</a></p>';
+
+		// Reload so the recent scans table picks up the completed scan.
+		setTimeout(function () {
+			window.location.reload();
+		}, 1500);
 	}
 
 	function tick(scanId) {
 		return post('attic_scan_tick', { scan_id: scanId }).then(function (res) {
 			if (!res.success) {
 				throw new Error(res.data && res.data.message || 'unknown');
+			}
+			if (res.data.aborted) {
+				window.location.reload();
+				return;
 			}
 			renderProgress(res.data);
 			if (!res.data.done) {
@@ -67,6 +79,7 @@
 
 	function init() {
 		startBtn = el('attic-start-scan');
+		stopBtn = el('attic-stop-scan');
 		progressWrap = el('attic-progress');
 		fill = progressWrap.querySelector('.attic-progress__fill');
 		label = progressWrap.querySelector('.attic-progress__label');
@@ -74,6 +87,11 @@
 
 		startBtn.addEventListener('click', function () {
 			startBtn.disabled = true;
+			stopBtn.hidden = false;
+			stopBtn.disabled = false;
+			stopBtn.textContent = cfg.i18n.stop;
+			summary.hidden = true;
+			summary.innerHTML = '';
 			label.textContent = cfg.i18n.starting;
 
 			post('attic_scan_start', {})
@@ -81,6 +99,7 @@
 					if (!res.success) {
 						throw new Error(res.data && res.data.message || 'unknown');
 					}
+					currentScanId = res.data.scan_id;
 					renderProgress(res.data);
 					if (res.data.done) {
 						renderSummary(res.data.scan_id);
@@ -93,7 +112,19 @@
 					label.textContent = cfg.i18n.error +
 						(err && err.message ? ' (' + err.message + ')' : '');
 					startBtn.disabled = false;
+					stopBtn.hidden = true;
 				});
+		});
+
+		stopBtn.addEventListener('click', function () {
+			if (!currentScanId) {
+				return;
+			}
+			stopBtn.disabled = true;
+			stopBtn.textContent = cfg.i18n.stopping;
+			post('attic_scan_stop', { scan_id: currentScanId }).then(function () {
+				window.location.reload();
+			});
 		});
 
 		// Destructive confirmations name the count and the undo window.

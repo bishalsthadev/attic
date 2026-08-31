@@ -54,14 +54,17 @@ final class Menu {
 				'nonce'   => wp_create_nonce( 'attic_admin' ),
 				'findingsUrl' => admin_url( 'tools.php?page=' . self::PAGE_SLUG . '&view=findings' ),
 				'purgeDays' => \Attic\Support\Settings::load()->purge_after_days(),
-				'i18n'    => [
-					'starting'  => __( 'Starting…', 'attic-safe-database-audit' ),
-					'complete'  => __( 'Scan complete.', 'attic-safe-database-audit' ),
-					'error'     => __( 'Scan failed. Check the PHP error log.', 'attic-safe-database-audit' ),
-					'findings'  => __( 'View findings', 'attic-safe-database-audit' ),
-					/* translators: 1: item count, 2: undo window days */
-					'confirmQuarantine' => __( 'Quarantine %1$s item(s)? Restorable from Quarantine for %2$s days.', 'attic-safe-database-audit' ),
-				],
+			'i18n'    => [
+				'starting'  => __( 'Starting…', 'attic-safe-database-audit' ),
+				'complete'  => __( 'Scan complete.', 'attic-safe-database-audit' ),
+				'error'     => __( 'Scan failed. Check the PHP error log.', 'attic-safe-database-audit' ),
+				'findings'  => __( 'View findings', 'attic-safe-database-audit' ),
+				'stop'      => __( 'Stop scan', 'attic-safe-database-audit' ),
+				'stopping'  => __( 'Stopping…', 'attic-safe-database-audit' ),
+				'stopped'   => __( 'Scan stopped.', 'attic-safe-database-audit' ),
+				/* translators: 1: item count, 2: undo window days */
+				'confirmQuarantine' => __( 'Quarantine %1$s item(s)? Restorable from Quarantine for %2$s days.', 'attic-safe-database-audit' ),
+			],
 			]
 		);
 	}

@@ -1,6 +1,7 @@
 <?php
 namespace Attic\Admin;
 
+use Attic\Scan\Finding;
 use Attic\Support\Caps;
 
 defined( 'ABSPATH' ) || exit;
@@ -20,6 +21,14 @@ final class FindingsTable extends \WP_List_Table {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET param selecting which scan to show.
 		$this->scan_id = isset( $_GET['scan'] ) ? absint( wp_unslash( $_GET['scan'] ) ) : 0;
+
+		if ( ! $this->scan_id ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; single-row lookup for default scan.
+			$this->scan_id = (int) $wpdb->get_var(
+				"SELECT id FROM {$wpdb->prefix}attic_scans WHERE status = 'done' ORDER BY id DESC LIMIT 1"
+			);
+		}
 	}
 
 	public function get_columns(): array {

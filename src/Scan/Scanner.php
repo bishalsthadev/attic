@@ -25,6 +25,7 @@ final class Scanner {
 	public static function init_ajax(): void {
 		add_action( 'wp_ajax_attic_scan_start', [ self::class, 'ajax_start' ] );
 		add_action( 'wp_ajax_attic_scan_tick', [ self::class, 'ajax_tick' ] );
+		add_action( 'wp_ajax_attic_scan_stop', [ self::class, 'ajax_stop' ] );
 		add_action( 'wp_ajax_attic_quarantine', [ self::class, 'ajax_quarantine' ] );
 	}
 
@@ -120,6 +121,32 @@ final class Scanner {
 		}
 	}
 
+	public static function ajax_stop(): void {
+		check_ajax_referer( 'attic_admin', 'nonce' );
+
+		if ( ! Caps::current_user_can() ) {
+			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
+		}
+
+		$scan_id = isset( $_POST['scan_id'] ) ? absint( $_POST['scan_id'] ) : 0;
+		if ( ! $scan_id ) {
+			wp_send_json_error( [ 'message' => 'missing_scan_id' ], 400 );
+		}
+
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
+		$wpdb->update(
+			"{$wpdb->prefix}attic_scans",
+			[ 'status' => 'aborted', 'finished_at' => current_time( 'mysql' ) ],
+			[ 'id' => $scan_id, 'status' => 'running' ]
+		);
+
+		ScannerState::delete_cursors( $scan_id );
+
+		wp_send_json_success( [ 'scan_id' => $scan_id ] );
+	}
+
 	/**
 	 * The tick() contract — one budgeted AJAX request:
 	 *
@@ -132,6 +159,26 @@ final class Scanner {
 	 */
 	public static function tick_payload( int $scan_id ): array {
 		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; single row check.
+		$status = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT status FROM {$wpdb->prefix}attic_scans WHERE id = %d",
+				$scan_id
+			)
+		);
+		if ( 'running' !== $status ) {
+			return [
+				'scan_id'         => $scan_id,
+				'done'            => true,
+				'aborted'         => true,
+				'progress'        => 0,
+				'phase_label'     => __( 'Scan stopped.', 'attic-safe-database-audit' ),
+				'findings_so_far' => 0,
+				'autoload_total_bytes' => 0,
+				'autoload_count'       => 0,
+			];
+		}
 
 		$rules = apply_filters( 'attic_scan_rules', [
 			new Rules\AutoloadBloat(),

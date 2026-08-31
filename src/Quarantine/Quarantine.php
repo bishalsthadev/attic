@@ -73,7 +73,7 @@ final class Quarantine {
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
 			$wpdb->update(
-				"{{$wpdb->prefix}}attic_findings",
+				"{$wpdb->prefix}attic_findings",
 				[
 					'state'     => Finding::STATE_QUARANTINED,
 					'evidence'  => wp_json_encode( array_merge(
@@ -85,6 +85,12 @@ final class Quarantine {
 			);
 
 			++$quarantined;
+		}
+
+		// Remove the batch if nothing was actually quarantined.
+		if ( 0 === $quarantined ) {
+			Batch::delete( $batch_id );
+			$batch_id = 0;
 		}
 
 		return [

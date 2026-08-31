@@ -37,9 +37,17 @@ final class OrphanTables implements Rule {
 		foreach ( $wpdb->tables( 'global' ) as $global ) {
 			$core[ $global ] = true;
 		}
-		// Our own storage is never a finding.
-		foreach ( [ 'attic_scans', 'attic_findings', 'attic_quarantine_batches', 'attic_quarantine', 'attic_usage' ] as $own ) {
-			$core[ $wpdb->prefix . $own ] = true;
+		// Our own storage is never a finding — match on the logical suffix
+		// regardless of the site's table prefix (e.g. wp_pc_attic_*).
+		$attic_prefixes = array_map(
+			static fn( string $own ) => $wpdb->prefix . $own,
+			[ 'attic_scans', 'attic_findings', 'attic_quarantine_batches', 'attic_quarantine', 'attic_usage' ]
+		);
+		// Also exclude tables where the suffix itself contains 'attic_' to
+		// handle non-standard nested prefixes (e.g. wp_pc_attic_*).
+		$attic_suffix_match = static fn( string $name ) => str_contains( $name, '_attic_' );
+		foreach ( $attic_prefixes as $attic_table ) {
+			$core[ $attic_table ] = true;
 		}
 		$core = apply_filters( 'attic_protected_tables', $core );
 
@@ -52,7 +60,7 @@ final class OrphanTables implements Rule {
 		$candidates = [];
 		foreach ( $rows as $row ) {
 			$name = (string) ( $row['Name'] ?? '' );
-			if ( '' === $name || isset( $core[ $name ] ) ) {
+			if ( '' === $name || isset( $core[ $name ] ) || $attic_suffix_match( $name ) ) {
 				continue;
 			}
 			$candidates[] = [

@@ -55,4 +55,14 @@ final class Batch {
 			]
 		);
 	}
+
+	public static function delete( int $batch_id ): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; cleanup of empty batch.
+		$wpdb->delete(
+			"{$wpdb->prefix}attic_quarantine_batches",
+			[ 'id' => $batch_id ]
+		);
+	}
 }

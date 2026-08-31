@@ -4,7 +4,7 @@ Tags: database, audit, cleanup, performance, optimization
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -65,6 +65,14 @@ Single-site and subdirectory multisite installs work. Network-wide fleet scannin
 * `attic_reference_scan_roots` — unusual layouts, custom content dirs
 
 == Changelog ==
+
+= 1.0.1 =
+* Fix: Quarantine action now correctly updates finding state (broken by SQL syntax error).
+* Fix: Orphan tables rule no longer flags Attic's own tables on sites with nested table prefixes (e.g. wp_pc_attic_*).
+* Add: Stop scan button to abort long-running scans mid-flight.
+* Fix: Findings page defaults to latest completed scan instead of showing duplicates across all scans.
+* Fix: Scan complete state now hides progress bar and stop button cleanly.
+* Fix: Empty quarantine batches are cleaned up automatically.
 
 = 1.0.0 =
 * Initial plugin release: read-only database audit with quarantine-based undo, five detection rules, budgeted scan engine, reference scanning, quarantine with batch restore, and attribution map.

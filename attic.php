@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Attic — Safe Database Audit
  * Description:       A read-only database audit that quarantines instead of deleting, and searches your code before it calls anything orphaned.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.5
  * Tested up to:      7.1
  * Requires PHP:      8.1
@@ -15,7 +15,7 @@
 
 namespace Attic;
 
-const ATTIC_VERSION    = '1.0.0';
+const ATTIC_VERSION    = '1.0.1';
 const ATTIC_DB_VERSION = '1';
 const ATTIC_FILE       = __FILE__;
 

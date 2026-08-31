@@ -140,6 +140,9 @@ final class ScanPage {
 				<div id="attic-progress" class="attic-progress" hidden>
 					<div class="attic-progress__bar"><div class="attic-progress__fill"></div></div>
 					<p class="attic-progress__label" aria-live="polite"></p>
+					<button type="button" class="button attic-stop-scan" id="attic-stop-scan" hidden>
+						<?php esc_html_e( 'Stop scan', 'attic-safe-database-audit' ); ?>
+					</button>
 				</div>
 
 				<div id="attic-summary" class="attic-summary" hidden></div>
