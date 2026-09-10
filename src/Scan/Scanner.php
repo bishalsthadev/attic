@@ -2,7 +2,9 @@
 namespace Attic\Scan;
 
 use Attic\Support\Caps;
+use Attic\Support\Log;
 use Attic\Support\ScannerState;
+use Attic\Schedule\EmailDigest;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -11,6 +13,9 @@ final class Scanner {
 	private const CHUNK       = 500;
 	private const MAX_SECONDS = 5.0;
 	private const MAX_MEM     = 67108864; // 64MB delta.
+
+	/** Safety net: force-complete after this many ticks. */
+	public const MAX_TICKS = 500;
 
 	private int $scan_id;
 
@@ -57,23 +62,26 @@ final class Scanner {
 		wp_send_json_success( $result );
 	}
 
-	public static function ajax_start(): void {
-		check_ajax_referer( 'attic_admin', 'nonce' );
-
-		if ( ! Caps::current_user_can() ) {
-			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
-		}
-
+	public static function start_scan(): int {
 		global $wpdb;
 
 		// A person runs one scan at a time; anything still 'running' from a
 		// previous request cycle is dead and gets marked as such.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
-		$wpdb->update(
-			"{$wpdb->prefix}attic_scans",
-			[ 'status' => 'aborted', 'finished_at' => current_time( 'mysql' ) ],
-			[ 'status' => 'running' ]
+		$running_ids = $wpdb->get_col(
+			"SELECT id FROM {$wpdb->prefix}attic_scans WHERE status = 'running'"
 		);
+		if ( $running_ids ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
+			$wpdb->update(
+				"{$wpdb->prefix}attic_scans",
+				[ 'status' => 'aborted', 'finished_at' => current_time( 'mysql' ) ],
+				[ 'status' => 'running' ]
+			);
+			foreach ( $running_ids as $old_id ) {
+				delete_transient( 'attic_ref_files_' . (int) $old_id );
+			}
+		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
 		$wpdb->insert(
@@ -88,6 +96,18 @@ final class Scanner {
 		);
 		$scan_id = (int) $wpdb->insert_id;
 		ScannerState::save_cursors( $scan_id, [] );
+
+		return $scan_id;
+	}
+
+	public static function ajax_start(): void {
+		check_ajax_referer( 'attic_admin', 'nonce' );
+
+		if ( ! Caps::current_user_can() ) {
+			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
+		}
+
+		$scan_id = self::start_scan();
 
 		try {
 			$payload = self::tick_payload( $scan_id );
@@ -143,8 +163,65 @@ final class Scanner {
 		);
 
 		ScannerState::delete_cursors( $scan_id );
+		delete_transient( 'attic_ref_files_' . $scan_id );
 
 		wp_send_json_success( [ 'scan_id' => $scan_id ] );
+	}
+
+	/**
+	 * WP-Cron handler: runs a full scan and sends the email digest.
+	 *
+	 * Fires the `attic_scheduled_scan` hook scheduled by EmailDigest::update_schedule().
+	 */
+	public static function run_scheduled(): void {
+		$scan_id = self::run_to_completion();
+
+		if ( $scan_id > 0 ) {
+			\Attic\Schedule\EmailDigest::send( $scan_id );
+		}
+	}
+
+	/**
+	 * Start a scan and tick it to completion in the current process.
+	 *
+	 * Bounded twice over: by MAX_TICKS, and by a wall-clock ceiling derived
+	 * from max_execution_time, so a cron or network run can never spin
+	 * forever or get killed mid-tick with the scan stuck at 'running'.
+	 *
+	 * @return int Scan id, or 0 if the scan did not complete.
+	 */
+	public static function run_to_completion(): int {
+		global $wpdb;
+
+		$scan_id = self::start_scan();
+
+		$max_exec = (float) ini_get( 'max_execution_time' );
+		$deadline = microtime( true ) + ( $max_exec > 0 ? $max_exec * 0.8 : 300.0 );
+
+		for ( $tick = 0; $tick < self::MAX_TICKS; $tick++ ) {
+			$payload = self::tick_payload( $scan_id );
+
+			if ( ! empty( $payload['done'] ) ) {
+				return empty( $payload['aborted'] ) ? $scan_id : 0;
+			}
+
+			if ( microtime( true ) >= $deadline ) {
+				break;
+			}
+		}
+
+		// Out of budget with rules still pending: leave an honest record
+		// rather than a row stuck at 'running' forever.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
+		$wpdb->update(
+			"{$wpdb->prefix}attic_scans",
+			[ 'status' => 'aborted', 'finished_at' => current_time( 'mysql' ) ],
+			[ 'id' => $scan_id, 'status' => 'running' ]
+		);
+		ScannerState::delete_cursors( $scan_id );
+		delete_transient( 'attic_ref_files_' . $scan_id );
+
+		return 0;
 	}
 
 	/**
@@ -180,6 +257,58 @@ final class Scanner {
 			];
 		}
 
+		// Safety net: force-complete after MAX_TICKS to prevent infinite scans.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; single row read.
+		$stats_json = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT stats FROM {$wpdb->prefix}attic_scans WHERE id = %d",
+				$scan_id
+			)
+		);
+		$scan_stats = json_decode( (string) $stats_json, true );
+		$scan_stats = is_array( $scan_stats ) ? $scan_stats : [];
+		$tick_count = (int) ( $scan_stats['tick_count'] ?? 0 ) + 1;
+
+		// Persist the counter on EVERY tick. Writing it only in the overflow
+		// branch below left it permanently at zero, so the safety net that
+		// branch implements could never fire.
+		$scan_stats['tick_count'] = $tick_count;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
+		$wpdb->update(
+			"{$wpdb->prefix}attic_scans",
+			[ 'stats' => wp_json_encode( $scan_stats ) ],
+			[ 'id' => $scan_id ]
+		);
+
+		if ( $tick_count > self::MAX_TICKS ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
+			$wpdb->update(
+				"{$wpdb->prefix}attic_scans",
+				[
+					'status'      => 'done',
+					'finished_at' => current_time( 'mysql' ),
+					'stats'       => wp_json_encode( array_merge( $scan_stats, [
+						'tick_count'      => $tick_count,
+						'auto_completed'  => true,
+					] ) ),
+				],
+				[ 'id' => $scan_id ]
+			);
+
+			ScannerState::delete_cursors( $scan_id );
+
+			return [
+				'scan_id'         => $scan_id,
+				'done'            => true,
+				'aborted'         => false,
+				'progress'        => 100,
+				'phase_label'     => __( 'Scan complete (safety limit reached)', 'attic-safe-database-audit' ),
+				'findings_so_far' => 0,
+				'autoload_total_bytes' => 0,
+				'autoload_count'       => 0,
+			];
+		}
+
 		$rules = apply_filters( 'attic_scan_rules', [
 			new Rules\AutoloadBloat(),
 			new Rules\GhostCron(),
@@ -187,6 +316,7 @@ final class Scanner {
 			new Rules\StrandedTransients(),
 			new Rules\DeletedPluginData(),
 			new Rules\ReferenceScan(),
+			new Rules\OrphanedMeta(),
 		] );
 
 		$cursors = ScannerState::load_cursors( $scan_id );
@@ -202,6 +332,8 @@ final class Scanner {
 		$mem_at_start = memory_get_usage( true );
 
 		$did_work = false;
+
+		Log::clear();
 
 		while ( microtime( true ) < $deadline
 			&& ( memory_get_usage( true ) - $mem_at_start ) < self::MAX_MEM ) {
@@ -227,7 +359,10 @@ final class Scanner {
 			break; // Rule still has more batches; re-enter on next tick.
 		}
 
-		return self::status( $scan_id, $rules, $cursors, $did_work );
+		$log = Log::get();
+		Log::clear();
+
+		return self::status( $scan_id, $rules, $cursors, $did_work, $log );
 	}
 
 	private static function budget_seconds(): float {
@@ -254,6 +389,15 @@ final class Scanner {
 		foreach ( $findings as $finding ) {
 			$row = $finding->to_row( $scan_id );
 
+			// One item, one row. A large option left behind by a deleted
+			// plugin matches both autoload_bloat (by size) and
+			// deleted_plugin_data (by owner), and listing it twice makes the
+			// findings table read as two problems. Keep the report that
+			// carries attribution — more evidence, same item.
+			if ( self::superseded( $scan_id, $row ) ) {
+				continue;
+			}
+
 			// Link to first sighting so history survives across scans.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
 			$prior = $wpdb->get_var(
@@ -274,7 +418,47 @@ final class Scanner {
 		}
 	}
 
-	private static function status( int $scan_id, array $rules, array $cursors, bool $did_work ): array {
+	/**
+	 * Is this target already reported in this scan by a rule with at least as
+	 * much evidence? If an existing row has no attribution and the incoming
+	 * one does, the existing row is replaced instead.
+	 *
+	 * @param array<string,mixed> $row Prepared finding row.
+	 */
+	private static function superseded( int $scan_id, array $row ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; per-scan duplicate check, not cacheable.
+		$existing = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, attributed_slug FROM {$wpdb->prefix}attic_findings
+				WHERE scan_id = %d AND target_type = %s AND target_key = %s
+				LIMIT 1",
+				$scan_id,
+				$row['target_type'],
+				$row['target_key']
+			)
+		);
+
+		if ( ! $existing ) {
+			return false;
+		}
+
+		$existing_attributed = ! empty( $existing->attributed_slug );
+		$incoming_attributed = ! empty( $row['attributed_slug'] );
+
+		// The incoming report knows who owned it and the stored one does not:
+		// drop the weaker row so the replace below takes its place.
+		if ( $incoming_attributed && ! $existing_attributed ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; removing the superseded duplicate.
+			$wpdb->delete( "{$wpdb->prefix}attic_findings", [ 'id' => (int) $existing->id ] );
+			return false;
+		}
+
+		return true;
+	}
+
+	private static function status( int $scan_id, array $rules, array $cursors, bool $did_work, array $log = [] ): array {
 		global $wpdb;
 
 		$total = count( $rules );
@@ -289,6 +473,21 @@ final class Scanner {
 
 		if ( $is_done ) {
 			$stats = self::collect_stats( $cursors );
+
+			// Preserve tick_count from the running scan stats.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; single row read, not cacheable.
+			$existing_json = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT stats FROM {$wpdb->prefix}attic_scans WHERE id = %d",
+					$scan_id
+				)
+			);
+
+			$existing = json_decode( (string) $existing_json, true );
+			if ( is_array( $existing ) && isset( $existing['tick_count'] ) ) {
+				$stats['tick_count'] = $existing['tick_count'];
+			}
+
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own tables; unique operational data, caching not applicable.
 			$wpdb->update(
 				"{$wpdb->prefix}attic_scans",
@@ -331,6 +530,7 @@ final class Scanner {
 			// stats persist across ticks, so these are current even mid-scan.
 			'autoload_total_bytes' => (int) ( $cursors['autoload_bloat']['stats']['total_bytes'] ?? 0 ),
 			'autoload_count'       => (int) ( $cursors['autoload_bloat']['stats']['total_count'] ?? 0 ),
+			'log'                  => $log,
 		];
 	}
 

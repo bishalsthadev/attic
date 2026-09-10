@@ -168,13 +168,17 @@ final class Indexer {
 	/**
 	 * Scan a slice of files against the needle set.
 	 *
+	 * Static because it operates purely on its parameters — no instance
+	 * state is needed.  This lets callers avoid constructing an Indexer
+	 * (which walks the directory tree) just to call this method.
+	 *
 	 * @param string[]              $files    full inventory
 	 * @param int                   $offset   start index
 	 * @param int                   $count    max files this call
 	 * @param array{literal:string[],prefix:string[]} $needles
 	 * @return array{hits:array{literal:array<string,int>,prefix:array<string,int>},next:int,done:bool}
 	 */
-	public function scan_slice( array $files, int $offset, int $count, array $needles ): array {
+	public static function scan_slice( array $files, int $offset, int $count, array $needles ): array {
 		$hits = [
 			'literal' => [],
 			'prefix'  => [],

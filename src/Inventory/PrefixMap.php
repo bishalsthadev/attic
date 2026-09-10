@@ -5,23 +5,27 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * The curated attribution map: prefix -> plugin. Longest-prefix-wins.
- * Seeded from data/prefix-map.json; the map itself grows over time.
+ *
+ * The map ships with the plugin in data/prefix-map.json and updates with
+ * plugin releases. Nothing is fetched at runtime and nothing is written back
+ * to the plugin directory: sites extend the map through the
+ * `attic_prefix_map_entries` filter instead.
  */
 final class PrefixMap {
 
 	private const DEFAULT_PATH = 'data/prefix-map.json';
 
+	/** @var array[] */
 	private array $entries;
+
+	private string $version;
 
 	/** @var array<string,array> slug => entry */
 	private array $by_slug = [];
 
-	private function __construct( array $entries ) {
-		usort(
-			$entries,
-			static fn( $a, $b ) => strlen( $b['slug'] ?? '' ) <=> strlen( $a['slug'] ?? '' )
-		);
+	private function __construct( array $entries, string $version = '' ) {
 		$this->entries = $entries;
+		$this->version = $version;
 		foreach ( $entries as $entry ) {
 			if ( ! empty( $entry['slug'] ) ) {
 				$this->by_slug[ $entry['slug'] ] = $entry;
@@ -41,15 +45,27 @@ final class PrefixMap {
 		);
 
 		$decoded = [];
+		$version = '';
 		if ( is_readable( $path ) ) {
 			$raw     = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- bundled static data file, not remote.
 			$parsed  = json_decode( $raw, true );
 			if ( is_array( $parsed['entries'] ?? null ) ) {
 				$decoded = $parsed['entries'];
+				$version = (string) ( $parsed['version'] ?? '' );
 			}
 		}
 
-		return $self = new self( $decoded );
+		/**
+		 * Extend or override the bundled attribution map.
+		 *
+		 * Each entry: [ 'slug' => string, 'name' => string, 'options' => string[],
+		 * 'tables' => string[], 'cron' => string[], 'volatile' => bool ].
+		 *
+		 * @param array[] $decoded Entries loaded from the bundled map.
+		 */
+		$decoded = (array) apply_filters( 'attic_prefix_map_entries', $decoded );
+
+		return $self = new self( array_values( $decoded ), $version );
 	}
 
 	/** @return array[] */
@@ -62,29 +78,45 @@ final class PrefixMap {
 	}
 
 	public function version(): string {
-		return (string) get_option( 'attic_map_version', '' );
+		return $this->version;
 	}
 
 	/**
 	 * Attribute a candidate name (option, table suffix or cron hook) to a
-	 * plugin by longest matching option/table/cron prefix.
+	 * plugin by the LONGEST matching option/table/cron prefix.
+	 *
+	 * Longest match wins on the prefix itself, not on the owning slug: a
+	 * short generic prefix must never outrank a specific one just because
+	 * its plugin happens to have a longer name.
 	 *
 	 * @return array{slug:string,name:string,volatile:bool}|null
 	 */
 	public function attribute( string $name ): ?array {
+		$best     = null;
+		$best_len = 0;
+
 		foreach ( $this->entries as $entry ) {
 			foreach ( [ 'options', 'tables', 'cron' ] as $kind ) {
 				foreach ( (array) ( $entry[ $kind ] ?? [] ) as $prefix ) {
-					if ( '' !== $prefix && str_starts_with( $name, $prefix ) ) {
-						return [
-							'slug'     => (string) ( $entry['slug'] ?? '' ),
-							'name'     => (string) ( $entry['name'] ?? $entry['slug'] ),
-							'volatile' => ! empty( $entry['volatile'] ),
-						];
+					$prefix = (string) $prefix;
+					$len    = strlen( $prefix );
+					if ( '' === $prefix || $len <= $best_len || ! str_starts_with( $name, $prefix ) ) {
+						continue;
 					}
+					$best_len = $len;
+					$best     = $entry;
 				}
 			}
 		}
-		return null;
+
+		if ( null === $best ) {
+			return null;
+		}
+
+		return [
+			'slug'     => (string) ( $best['slug'] ?? '' ),
+			'name'     => (string) ( $best['name'] ?? $best['slug'] ?? '' ),
+			'volatile' => ! empty( $best['volatile'] ),
+		];
 	}
 }

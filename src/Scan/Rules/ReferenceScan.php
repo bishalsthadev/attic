@@ -4,6 +4,7 @@ namespace Attic\Scan\Rules;
 use Attic\Inventory\PrefixMap;
 use Attic\Reference\Index;
 use Attic\Reference\Indexer;
+use Attic\Support\Log;
 use Attic\Support\Settings;
 use Attic\Scan\Cursor;
 use Attic\Scan\Finding;
@@ -27,6 +28,17 @@ final class ReferenceScan implements Rule {
 
 	private const FILES_PER_TICK = 80;
 
+	/**
+	 * Ceiling on the cached file inventory, in bytes of serialized payload.
+	 *
+	 * Without a persistent object cache a transient is a row in wp_options,
+	 * so caching a 30k-file inventory means writing megabytes into the very
+	 * table this plugin exists to keep tidy — and on hosts with a small
+	 * max_allowed_packet the write fails outright. Past this size we re-walk
+	 * the tree each tick instead: slower, but honest and bounded.
+	 */
+	private const MAX_CACHED_INVENTORY_BYTES = 262144; // 256 KB.
+
 	public function id(): string {
 		return 'reference_scan';
 	}
@@ -42,26 +54,57 @@ final class ReferenceScan implements Rule {
 	public function batch( Cursor $cursor ): array {
 		global $wpdb;
 
-		$indexer = new Indexer();
+		$scan_id   = $cursor->stat( 'scan_id' );
+		$transient = 'attic_ref_files_' . $scan_id;
+		$cached    = get_transient( $transient );
 
-		if ( $indexer->unreadable ) {
-			self::mark_all_unverified();
-			return [ [], new Cursor( 0, true, [ 'unverified' => true ] ) ];
+		// Reuse the file inventory and cache key across ticks instead of
+		// re-walking wp-content and stat()'ing every file on each tick.
+		if ( is_array( $cached ) && isset( $cached['files'], $cached['key'] ) ) {
+			$files     = $cached['files'];
+			$cache_key = $cached['key'];
+		} else {
+			$indexer = new Indexer();
+
+			if ( $indexer->unreadable ) {
+				Log::add( 'error', __( 'Filesystem unreadable; skipping code reference scan.', 'attic-safe-database-audit' ) );
+				self::mark_all_unverified();
+				return [ [], new Cursor( 0, true, [ 'unverified' => true ] ) ];
+			}
+
+			$files     = $indexer->files;
+			$cache_key = Index::cache_key( $files );
+
+			$payload = [
+				'files' => $files,
+				'key'   => $cache_key,
+			];
+
+			// Only cache an inventory small enough to belong in an option.
+			if ( strlen( (string) maybe_serialize( $payload ) ) <= self::MAX_CACHED_INVENTORY_BYTES ) {
+				set_transient( $transient, $payload, HOUR_IN_SECONDS );
+			} elseif ( 0 === $cursor->last_id ) {
+				Log::add( 'info', sprintf(
+					/* translators: %d: number of files */
+					__( 'Large code base (%d files); scanning without caching the file list.', 'attic-safe-database-audit' ),
+					count( $files )
+				) );
+			}
 		}
-
-		$cache_key = Index::cache_key( $indexer->files );
 
 		// A matching cached index means zero re-scanning.
 		if ( ! $cursor->stat( 'resumed_from_cache' ) && Index::matches( $cache_key ) && $cursor->last_id === 0 ) {
+			Log::add( 'info', __( 'Reference index is up to date; using cached results.', 'attic-safe-database-audit' ) );
 			$index = Index::get();
 			self::apply(
 				$index['literal'] ?? [],
 				$index['prefix'] ?? [],
 				false
 			);
+			delete_transient( $transient );
 			return [ [], new Cursor( 0, true, [
 				'resumed_from_cache' => true,
-				'files'              => count( $indexer->files ),
+				'files'              => count( $files ),
 				'cached_at'          => $index['built'] ?? '',
 			] ) ];
 		}
@@ -73,7 +116,7 @@ final class ReferenceScan implements Rule {
 			$rows    = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT target_type, target_key FROM {$wpdb->prefix}attic_findings WHERE scan_id = %d",
-					$cursor->stat( 'scan_id' )
+					$scan_id
 				),
 				ARRAY_A
 			);
@@ -81,12 +124,28 @@ final class ReferenceScan implements Rule {
 		}
 
 		$offset = $cursor->last_id;
-		if ( $offset >= count( $indexer->files ) ) {
+		if ( $offset >= count( $files ) ) {
+			delete_transient( $transient );
 			return [ [], $cursor->mark_done() ];
 		}
 
+		if ( 0 === $offset ) {
+			Log::add( 'info', sprintf(
+				/* translators: %d: number of files */
+				__( 'Scanning %d files for code references…', 'attic-safe-database-audit' ),
+				count( $files )
+			) );
+		} else {
+			Log::add( 'info', sprintf(
+				/* translators: 1: files processed, 2: total files */
+				__( 'Checked %1$d of %2$d files…', 'attic-safe-database-audit' ),
+				$offset,
+				count( $files )
+			) );
+		}
+
 		[ 'hits' => $hits, 'next' => $next, 'done' => $done ] =
-			$indexer->scan_slice( $indexer->files, $offset, self::FILES_PER_TICK, $needles );
+			Indexer::scan_slice( $files, $offset, self::FILES_PER_TICK, $needles );
 
 		$literal_total = $cursor->stat( 'literal_hits', [] );
 		$prefix_total  = $cursor->stat( 'prefix_hits', [] );
@@ -101,6 +160,13 @@ final class ReferenceScan implements Rule {
 		if ( $done ) {
 			Index::save( $cache_key, $literal_total, $prefix_total );
 			self::apply( $literal_total, $prefix_total, false );
+			delete_transient( $transient );
+			Log::add( 'info', sprintf(
+				/* translators: 1: literal reference count, 2: prefix reference count */
+				__( 'Reference scan complete: %1$d literal, %2$d prefix references found.', 'attic-safe-database-audit' ),
+				count( $literal_total ),
+				count( $prefix_total )
+			) );
 		}
 
 		$new_cursor = new Cursor(
@@ -110,7 +176,7 @@ final class ReferenceScan implements Rule {
 				'needles'      => $needles,
 				'literal_hits' => $literal_total,
 				'prefix_hits'  => $prefix_total,
-				'files_total'  => count( $indexer->files ),
+				'files_total'  => count( $files ),
 			] )
 		);
 
@@ -177,6 +243,15 @@ final class ReferenceScan implements Rule {
 						[ 'timeout_passed', 'timeout_row_without_value' ],
 						true
 					) ) {
+						$confidence = Finding::CONF_HIGH;
+					}
+					break;
+				case 'orphaned_meta':
+					// The parent row is gone. That is a structural fact about
+					// the database, not a guess about code, so a reference
+					// sweep can neither confirm nor refute it. Keep it high
+					// instead of demoting it on absent needles.
+					if ( 'parent_row_missing' === ( $evidence['reason'] ?? '' ) ) {
 						$confidence = Finding::CONF_HIGH;
 					}
 					break;

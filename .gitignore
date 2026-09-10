@@ -5,9 +5,9 @@ release/
 # WordPress.org assets (banners, icons)
 .wordpress/
 
-# Dependencies
-node_modules/
-vendor/
+# Dependencies (root only — assets/vendor/ holds bundled libraries we ship)
+/node_modules/
+/vendor/
 
 # OS junk
 .DS_Store

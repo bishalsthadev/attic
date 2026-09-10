@@ -13,21 +13,40 @@ defined( 'ABSPATH' ) || exit;
  * dynamic `option_{$name}` filter for tracked candidates only — never a
  * filter per option on the site. Reads accumulate in memory and are flushed
  * as ONE batched upsert on shutdown.
+ *
+ * Write budget matters here. An audit plugin that adds a guaranteed database
+ * write to every page view is worse than the bloat it reports, so:
+ *
+ *  - the request counter is SAMPLED, and one write records the whole sample
+ *    window, so cost is amortised to ~1 write per SAMPLE_RATE requests;
+ *  - observed reads are flushed in a single multi-row upsert, not one query
+ *    per option;
+ *  - nothing is tracked at all on requests that cannot produce useful signal
+ *    (cron, WP-CLI, REST/AJAX internals, or before the plugin has tables).
  */
 final class AutoloadTracker {
 
 	/** Upper bound on per-request filter registrations. */
 	private const MAX_TRACKED = 300;
 
-	private const BUFFER_OPTION = 'attic_usage_buffer';
+	/**
+	 * Record one request in every N. The usage thresholds are in the
+	 * hundreds, so a 1-in-20 sample reaches them in the same order of
+	 * magnitude of traffic while costing 5% of the writes.
+	 */
+	private const SAMPLE_RATE = 20;
+
+	private const REQUESTS_OPTION = 'attic_usage_requests';
 
 	private array $seen = [];
 
 	private bool $flush_registered = false;
 
-	private const REQUESTS_OPTION = 'attic_usage_requests';
-
 	public static function init(): void {
+		if ( ! self::should_track() ) {
+			return;
+		}
+
 		$self       = new self();
 		$candidates = self::tracked_candidates();
 
@@ -39,6 +58,27 @@ final class AutoloadTracker {
 		// read — "200+ tracked requests" must mean something even when the
 		// big options are quiet.
 		add_action( 'shutdown', [ $self, 'count_request' ], PHP_INT_MIN );
+	}
+
+	/**
+	 * Only track on requests that represent real option reads by the site.
+	 * Cron and CLI runs have wildly unrepresentative option access patterns,
+	 * and counting them would skew the "unread" denominator.
+	 */
+	private static function should_track(): bool {
+		if ( wp_doing_cron() || ( defined( 'WP_CLI' ) && \WP_CLI ) ) {
+			return false;
+		}
+		if ( defined( 'WP_INSTALLING' ) && WP_INSTALLING ) {
+			return false;
+		}
+		// Nothing to write into yet. The version flag is autoloaded, so this
+		// is a free lookup.
+		if ( ! \Attic\Support\Schema::is_ready() ) {
+			return false;
+		}
+
+		return (bool) apply_filters( 'attic_track_autoload_usage', true );
 	}
 
 	/**
@@ -81,29 +121,41 @@ final class AutoloadTracker {
 	}
 
 	/**
-	 * One tiny non-autoloaded write per request. This is the denominator
-	 * that makes "unread" meaningful.
+	 * The denominator that makes "unread" meaningful.
+	 *
+	 * Sampled: one request in SAMPLE_RATE performs a write, and that write
+	 * credits the whole window. Requests that are not sampled cost nothing
+	 * beyond the random draw.
 	 */
 	public function count_request(): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- atomic counter increment; no core API does this without read-modify-write races.
+		if ( wp_rand( 1, self::SAMPLE_RATE ) !== 1 ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic counter increment; no core API does this without a read-modify-write race.
 		$updated = $wpdb->query(
 			$wpdb->prepare(
 				"UPDATE {$wpdb->options}
-				SET option_value = CAST(option_value AS UNSIGNED) + 1
+				SET option_value = CAST(option_value AS UNSIGNED) + %d
 				WHERE option_name = %s",
+				self::SAMPLE_RATE,
 				self::REQUESTS_OPTION
 			)
 		);
 
 		if ( ! $updated ) {
-			add_option( self::REQUESTS_OPTION, 1, '', false );
+			add_option( self::REQUESTS_OPTION, self::SAMPLE_RATE, '', false );
 		}
 
 		wp_cache_delete( self::REQUESTS_OPTION, 'options' );
 	}
 
+	/**
+	 * One statement for every option observed this request, instead of one
+	 * statement per option.
+	 */
 	public function flush(): void {
 		global $wpdb;
 
@@ -114,17 +166,24 @@ final class AutoloadTracker {
 		$now   = current_time( 'mysql' );
 		$names = array_slice( array_keys( $this->seen ), 0, self::MAX_TRACKED );
 
+		$placeholders = implode( ', ', array_fill( 0, count( $names ), '(%s, %s, 1)' ) );
+
+		$values = [];
 		foreach ( $names as $name ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- batched runtime counter; no core API maintains read counts.
-			$wpdb->query(
-				$wpdb->prepare(
-					"INSERT INTO {$wpdb->prefix}attic_usage (option_name, last_seen_at, seen_count)
-					VALUES (%s, %s, 1)
-					ON DUPLICATE KEY UPDATE last_seen_at = VALUES(last_seen_at), seen_count = seen_count + 1",
-					$name,
-					$now
-				)
-			);
+			$values[] = $name;
+			$values[] = $now;
 		}
+
+		$sql = "INSERT INTO {$wpdb->prefix}attic_usage (option_name, last_seen_at, seen_count)
+			VALUES {$placeholders}
+			ON DUPLICATE KEY UPDATE
+				last_seen_at = VALUES(last_seen_at),
+				seen_count = seen_count + 1";
+
+		// $placeholders is generated above as N copies of the literal
+		// '(%s, %s, 1)'; every value is bound through prepare().
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$wpdb->query( $wpdb->prepare( $sql, ...$values ) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 	}
 }

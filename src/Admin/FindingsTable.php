@@ -114,6 +114,35 @@ final class FindingsTable extends \WP_List_Table {
 		);
 	}
 
+	/**
+	 * The Item column. Most targets are self-describing names; meta rows are
+	 * addressed by row id, which means nothing to a reader, so those get
+	 * rendered from their evidence instead.
+	 */
+	protected function column_target_key( $item ): string {
+		if ( Finding::TYPE_META !== $item->target_type ) {
+			return '<code>' . esc_html( $item->target_key ) . '</code>';
+		}
+
+		$evidence = json_decode( (string) $item->evidence, true );
+		$evidence = is_array( $evidence ) ? $evidence : [];
+
+		$table    = (string) ( $evidence['meta_table'] ?? 'meta' );
+		$meta_key = (string) ( $evidence['meta_key'] ?? '' );
+		$parent   = (int) ( $evidence['parent_fk'] ?? 0 );
+
+		return sprintf(
+			'<code>%1$s</code><br /><span class="attic-muted">%2$s</span>',
+			esc_html( '' !== $meta_key ? $meta_key : $item->target_key ),
+			esc_html( sprintf(
+				/* translators: 1: meta table name, 2: missing parent row id */
+				__( 'in %1$s — parent row %2$d no longer exists', 'attic-safe-database-audit' ),
+				$table,
+				$parent
+			) )
+		);
+	}
+
 	protected function column_default( $item, $column_name ) {
 		switch ( $column_name ) {
 			case 'rule':

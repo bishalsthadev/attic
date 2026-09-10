@@ -9,6 +9,7 @@ final class Finding {
 	public const TYPE_TABLE      = 'table';
 	public const TYPE_CRON       = 'cron';
 	public const TYPE_TRANSIENT  = 'transient';
+	public const TYPE_META       = 'meta';
 
 	public const CONF_HIGH   = 'high';
 	public const CONF_REVIEW = 'review';

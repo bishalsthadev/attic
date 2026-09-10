@@ -5,12 +5,24 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
+	public const VERSION_OPTION = 'attic_db_version';
+
 	public static function init(): void {
-		$installed = get_option( 'attic_db_version', '0' );
+		$installed = get_option( self::VERSION_OPTION, '0' );
 		if ( \Attic\ATTIC_DB_VERSION !== (string) $installed ) {
 			self::migrate();
-			update_option( 'attic_db_version', \Attic\ATTIC_DB_VERSION, false );
+			// Autoloaded deliberately: it is a short version string, and
+			// every request needs to know cheaply whether our tables exist
+			// before the usage tracker writes to them. Reading it from the
+			// alloptions blob costs nothing; a dedicated query per request
+			// would not.
+			update_option( self::VERSION_OPTION, \Attic\ATTIC_DB_VERSION, true );
 		}
+	}
+
+	/** Are Attic's tables present and current for this site? */
+	public static function is_ready(): bool {
+		return \Attic\ATTIC_DB_VERSION === (string) get_option( self::VERSION_OPTION, '0' );
 	}
 
 	private static function tables(): array {

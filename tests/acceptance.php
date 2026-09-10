@@ -152,15 +152,86 @@ attic_expect(
 	'Rule 5 attributes leftover to owner absent from disk'
 );
 
+/* ---------- Rule 6: orphaned meta, one per table ---------- */
+
+// Every supported meta table must report, not just the first: each is its own
+// scan phase, and a shared keyset cursor used to hide every phase after the
+// first one that returned rows.
+$meta_fixture_keys = [];
+
+foreach ( attic_fixture_meta_tables() as $spec ) {
+	$found = null;
+	foreach ( $f as $key => $row ) {
+		if ( 'meta' !== $row['target_type'] ) {
+			continue;
+		}
+		$evidence = json_decode( (string) $row['evidence'], true );
+		if ( ! is_array( $evidence ) ) {
+			continue;
+		}
+		if ( ( $evidence['meta_table'] ?? '' ) === $spec['label']
+			&& ( $evidence['meta_key'] ?? '' ) === 'atticfx_orphan_meta' ) {
+			$found               = $row;
+			$meta_fixture_keys[] = $key;
+			break;
+		}
+	}
+
+	attic_expect(
+		null !== $found,
+		"Rule 6 flags orphaned {$spec['label']} row"
+	);
+
+	attic_expect(
+		null !== $found && ( $found['confidence'] ?? '' ) === 'high',
+		"Rule 6 keeps orphaned {$spec['label']} at high confidence after reference scan"
+	);
+}
+
+/* ---------- quarantine round trip for an orphaned meta row ---------- */
+
+// This rule is the only one that emits high confidence unprompted, and it is
+// the newest destructive path, so the undo has to be proven, not assumed.
+if ( $meta_fixture_keys ) {
+	$meta_row  = $f[ $meta_fixture_keys[0] ];
+	$meta_evid = json_decode( (string) $meta_row['evidence'], true );
+	$meta_id   = (int) ( $meta_evid['meta_id'] ?? 0 );
+
+	$result = \Attic\Quarantine\Quarantine::quarantine_finding_ids(
+		[ (int) $meta_row['id'] ],
+		'acceptance'
+	);
+
+	attic_expect(
+		1 === $result['quarantined'],
+		'Orphaned meta row can actually be quarantined'
+	);
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- acceptance harness.
+	$still_there = (bool) $wpdb->get_var(
+		$wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} WHERE meta_id = %d", $meta_id )
+	);
+	attic_expect( ! $still_there, 'Quarantined meta row is removed from the table' );
+
+	$restored = \Attic\Quarantine\Quarantine::restore_batch( (int) $result['batch_id'] );
+	attic_expect( 1 === $restored['restored'], 'Quarantined meta row restores' );
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- acceptance harness.
+	$value = $wpdb->get_var(
+		$wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_id = %d", $meta_id )
+	);
+	attic_expect( 'stale-meta' === $value, 'Restored meta row keeps its id and value' );
+}
+
 /* ---------- the release gate: no unexpected high-confidence findings ---------- */
 
-$fixture_keys = [
+$fixture_keys = array_merge( [
 	'option:atticfx_bloat_option',
 	'cron:atticfx_ghost_event',
 	'table:' . $wpdb->prefix . ATTIC_FIXTURE_TABLE,
 	'transient:_transient_atticfx_expired',
 	'option:atticdl_leftover_setting',
-];
+], $meta_fixture_keys );
 
 $unexpected_high = [];
 foreach ( $f as $key => $row ) {
@@ -184,6 +255,18 @@ $g          = attic_acceptance_findings( $clean_scan );
 foreach ( $fixture_keys as $key ) {
 	attic_expect( ! isset( $g[ $key ] ), "Fixture gone after removal: {$key}" );
 }
+
+$leftover_meta = 0;
+foreach ( $g as $row ) {
+	if ( 'meta' !== $row['target_type'] ) {
+		continue;
+	}
+	$evidence = json_decode( (string) $row['evidence'], true );
+	if ( is_array( $evidence ) && ( $evidence['meta_key'] ?? '' ) === 'atticfx_orphan_meta' ) {
+		++$leftover_meta;
+	}
+}
+attic_expect( 0 === $leftover_meta, 'Orphaned meta fixtures gone after removal' );
 
 echo "\n" . ( $GLOBALS['attic_failures']
 	? 'ACCEPTANCE FAILED (' . count( $GLOBALS['attic_failures'] ) . ')'

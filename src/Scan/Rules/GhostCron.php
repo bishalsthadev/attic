@@ -2,8 +2,10 @@
 namespace Attic\Scan\Rules;
 
 use Attic\Inventory\Installed;
+use Attic\Inventory\PrefixMap;
 use Attic\Scan\Cursor;
 use Attic\Scan\Finding;
+use Attic\Support\Log;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -74,6 +76,14 @@ final class GhostCron implements Rule {
 		$names  = array_keys( $hooks );
 		$offset = $cursor->stat( 'offset', 0 );
 
+		if ( 0 === $offset ) {
+			Log::add( 'info', sprintf(
+				/* translators: %d: number of cron hooks */
+				__( 'Scanning %d scheduled cron hooks…', 'attic-safe-database-audit' ),
+				count( $names )
+			) );
+		}
+
 		$slice = array_slice( $names, $offset, self::CHUNK + 1, false );
 		$has_more = count( $slice ) > self::CHUNK;
 		$slice    = array_slice( $slice, 0, self::CHUNK );
@@ -100,6 +110,12 @@ final class GhostCron implements Rule {
 			// High confidence requires attribution to a plugin ABSENT from disk.
 			$absent_from_disk = $attributed && ! empty( $attributed['slug'] )
 				&& ! $installed->has_plugin_dir( $attributed['slug'] );
+
+			Log::add( 'warn', sprintf(
+				/* translators: %s: cron hook name */
+				__( 'Flagged: %s (no registered callback)', 'attic-safe-database-audit' ),
+				$hook
+			) );
 
 			$findings[] = new Finding(
 				rule: $this->id(),
@@ -128,6 +144,14 @@ final class GhostCron implements Rule {
 				'total'    => count( $names ),
 			] )
 		);
+
+		if ( ! $has_more ) {
+			Log::add( 'info', sprintf(
+				/* translators: %d: number of flagged hooks */
+				__( 'Cron scan complete: %d ghost hooks found.', 'attic-safe-database-audit' ),
+				count( $findings )
+			) );
+		}
 
 		return [ $findings, $new_cursor ];
 	}
