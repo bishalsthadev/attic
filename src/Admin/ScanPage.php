@@ -26,14 +26,21 @@ final class ScanPage {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only server variable compared against a literal.
-		if ( ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST' && isset( $_POST['action'] ) ) {
+		if ( ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST'
+			&& ( isset( $_POST['action'] ) || isset( $_POST['action2'] ) ) ) {
 			// Nonce verified before any form data is read.
 			check_admin_referer( 'bulk-findings' );
 
-			$action = sanitize_key( wp_unslash( $_POST['action'] ) );
+			// WP_List_Table renders the bulk dropdown twice, as `action` and
+			// `action2`; the unused one submits '-1'. Reading only `action`
+			// made the bottom dropdown a silent no-op.
+			$action  = sanitize_key( wp_unslash( $_POST['action'] ?? '-1' ) );
+			$action2 = sanitize_key( wp_unslash( $_POST['action2'] ?? '-1' ) );
+			$action  = '-1' !== $action ? $action : $action2;
 
 			if ( 'quarantine' === $action ) {
 				$ids = array_map( 'absint', (array) ( $_POST['finding_ids'] ?? [] ) );
+				$ids = array_values( array_filter( $ids ) );
 				if ( $ids ) {
 					$result = \Attic\Quarantine\Quarantine::quarantine_finding_ids(
 						$ids,
@@ -46,6 +53,7 @@ final class ScanPage {
 								'view'        => 'findings',
 								'scan'        => isset( $_GET['scan'] ) ? absint( wp_unslash( $_GET['scan'] ) ) : null,
 								'quarantined' => $result['quarantined'],
+								'skipped'     => $result['skipped'],
 								'batch'       => $result['batch_id'],
 							],
 							admin_url( 'tools.php' )
@@ -61,22 +69,44 @@ final class ScanPage {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET notice params.
 		if ( isset( $_GET['quarantined'] ) ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET notice params.
-			$batch_id  = absint( wp_unslash( $_GET['batch'] ?? 0 ) );
-			$purge_on  = gmdate(
+			$count   = absint( wp_unslash( $_GET['quarantined'] ) );
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET notice params.
+			$skipped = absint( wp_unslash( $_GET['skipped'] ?? 0 ) );
+
+			$purge_on = gmdate(
 				'j F Y',
 				time() + Settings::load()->purge_after_days() * DAY_IN_SECONDS
 			);
-			printf(
-				'<div class="notice notice-success"><p>%s</p></div>',
-				esc_html(
-					sprintf(
-						/* translators: 1: count, 2: date */
-						__( 'Quarantined %1$d item(s). Restorable from Quarantine until %2$s.', 'attic-safe-database-audit' ),
-						(int) sanitize_key( wp_unslash( $_GET['quarantined'] ) ),
-						$purge_on
-					) . ' ' .
-					__( 'Manage in Quarantine.', 'attic-safe-database-audit' )
+
+			$message = $count > 0
+				? sprintf(
+					/* translators: 1: count, 2: date */
+					__( 'Quarantined %1$d item(s). Restorable from Quarantine until %2$s.', 'attic-safe-database-audit' ),
+					$count,
+					$purge_on
 				)
+				: __( 'Nothing was quarantined.', 'attic-safe-database-audit' );
+
+			// Skips are normal — the item was already gone, or its parent row
+			// came back between the scan and the action. Saying so beats an
+			// unexplained "0 items".
+			if ( $skipped > 0 ) {
+				$message .= ' ' . sprintf(
+					/* translators: %d: count of skipped items */
+					_n(
+						'%d item was skipped because it no longer matched the finding (already removed, or restored since the scan).',
+						'%d items were skipped because they no longer matched their findings (already removed, or restored since the scan).',
+						$skipped,
+						'attic-safe-database-audit'
+					),
+					$skipped
+				);
+			}
+
+			printf(
+				'<div class="notice notice-%1$s"><p>%2$s</p></div>',
+				esc_attr( $count > 0 ? 'success' : 'warning' ),
+				esc_html( $message )
 			);
 		}
 		?>
@@ -109,13 +139,15 @@ final class ScanPage {
 
 			<?php self::autoload_chip(); ?>
 
+			<?php self::trend_chart(); ?>
+
 			<div class="attic-card">
 				<h2><?php esc_html_e( 'Autoloaded options', 'attic-safe-database-audit' ); ?></h2>
 				<p class="attic-muted">
 					<?php
 					printf(
 						/* translators: %s: size threshold in KB */
-						esc_html__( 'A read-only scan. Nothing changes until you take an explicit, confirmed action. Flags autoloaded options above %s KB and reports the aggregate against Site Health\u0027s 800 KB line.', 'attic-safe-database-audit' ),
+						esc_html__( 'A read-only scan. Nothing changes until you take an explicit, confirmed action. Flags autoloaded options above %s KB and reports the aggregate against the 800 KB line in Site Health.', 'attic-safe-database-audit' ),
 						esc_html( (string) (int) ( $floor / 1024 ) )
 					);
 					?>
@@ -143,6 +175,16 @@ final class ScanPage {
 					<button type="button" class="button attic-stop-scan" id="attic-stop-scan" hidden>
 						<?php esc_html_e( 'Stop scan', 'attic-safe-database-audit' ); ?>
 					</button>
+				</div>
+
+				<div id="attic-log-wrap" class="attic-log-wrap" hidden>
+					<div class="attic-log-header">
+						<span class="attic-log-title"><?php esc_html_e( 'Scan Log', 'attic-safe-database-audit' ); ?></span>
+						<button type="button" class="button attic-log-clear" id="attic-log-clear">
+							<?php esc_html_e( 'Clear', 'attic-safe-database-audit' ); ?>
+						</button>
+					</div>
+					<div id="attic-log" class="attic-log" aria-live="polite"></div>
 				</div>
 
 				<div id="attic-summary" class="attic-summary" hidden></div>
@@ -221,7 +263,7 @@ final class ScanPage {
 			<?php foreach ( $scans as $scan ) : ?>
 				<tr>
 					<td>
-						<a href="<?php echo esc_url( admin_url( 'tools.php?page=attic&view=findings&scan=' . (int) $scan->id ) ); ?>">
+						<a href="<?php echo esc_url( admin_url( 'tools.php?page=' . Menu::PAGE_SLUG . '&view=findings&scan=' . (int) $scan->id ) ); ?>">
 							#<?php echo (int) $scan->id; ?>
 						</a>
 					</td>
@@ -232,6 +274,100 @@ final class ScanPage {
 			<?php endforeach; ?>
 			</tbody>
 		</table>
+		<?php
+	}
+
+	/**
+	 * Render the trend chart for autoload bytes over recent scans.
+	 */
+	private static function trend_chart(): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- own tables; last 10 scans for trend.
+		$scans = $wpdb->get_results(
+			"SELECT id, finished_at, stats
+			FROM {$wpdb->prefix}attic_scans
+			WHERE status = 'done'
+			ORDER BY id DESC
+			LIMIT 10"
+		);
+
+		if ( ! $scans || count( $scans ) < 2 ) {
+			return;
+		}
+
+		$scans = array_reverse( $scans );
+
+		$labels = [];
+		$data   = [];
+		$counts = [];
+
+		foreach ( $scans as $scan ) {
+			$stats = json_decode( (string) $scan->stats, true ) ?? [];
+			$bytes = (int) ( $stats['autoload_bloat']['total_bytes'] ?? 0 );
+			$count = (int) ( $stats['autoload_bloat']['total_count'] ?? 0 );
+
+			$labels[] = '#' . $scan->id;
+			$data[]   = $bytes;
+			$counts[] = $count;
+		}
+
+		// Calculate trend direction.
+		$first = $data[0];
+		$last  = end( $data );
+		$delta = $last - $first;
+		$pct   = $first > 0 ? abs( $delta / $first * 100 ) : 0;
+
+		if ( abs( $delta ) < 1024 ) {
+			$trend      = 'stable';
+			$trend_icon = '→';
+			$trend_text = __( 'Stable', 'attic-safe-database-audit' );
+		} elseif ( $delta > 0 ) {
+			$trend      = 'up';
+			$trend_icon = '↑';
+			$trend_text = sprintf(
+				/* translators: 1: percentage */
+				__( 'Up %1$s%%', 'attic-safe-database-audit' ),
+				number_format( $pct, 0 )
+			);
+		} else {
+			$trend      = 'down';
+			$trend_icon = '↓';
+			$trend_text = sprintf(
+				/* translators: 1: percentage */
+				__( 'Down %1$s%%', 'attic-safe-database-audit' ),
+				number_format( $pct, 0 )
+			);
+		}
+
+		$chart_data = [
+			'labels' => $labels,
+			'data'   => $data,
+			'counts' => $counts,
+		];
+		?>
+		<div class="attic-trend">
+			<div class="attic-trend__header">
+				<h2><?php esc_html_e( 'Autoload trend', 'attic-safe-database-audit' ); ?></h2>
+				<span class="attic-trend__indicator attic-trend__indicator--<?php echo esc_attr( $trend ); ?>">
+					<?php echo esc_html( $trend_icon . ' ' . $trend_text ); ?>
+				</span>
+			</div>
+			<div class="attic-trend__chart-wrap">
+				<canvas id="attic-trend-chart" height="200"></canvas>
+			</div>
+			<div class="attic-trend__actions">
+				<button type="button" class="button attic-trend__export-chart" id="attic-export-chart">
+					<?php esc_html_e( 'Export chart (PNG)', 'attic-safe-database-audit' ); ?>
+				</button>
+				<button type="button" class="button attic-trend__export-table" id="attic-export-table">
+					<?php esc_html_e( 'Export table (CSV)', 'attic-safe-database-audit' ); ?>
+				</button>
+			</div>
+			<script>
+				var AtticChart = <?php echo wp_json_encode( $chart_data ); ?>;
+			</script>
+		</div>
 		<?php
 	}
 }

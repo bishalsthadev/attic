@@ -15,6 +15,9 @@ defined( 'ABSPATH' ) || exit;
 
 const ATTIC_FIXTURE_TABLE = 'atticfx_orphan_table';
 
+/** Parent ids that will never exist, so the meta rows pointing at them are orphans. */
+const ATTIC_FIXTURE_ORPHAN_PARENT = 999000111;
+
 function attic_fixtures_inject(): void {
 	global $wpdb;
 
@@ -51,6 +54,21 @@ function attic_fixtures_inject(): void {
 	// acceptance suite via attic_prefix_map_path filter).
 	add_option( 'atticdl_leftover_setting', 'x', '', false );
 
+	// Rule 6: orphaned meta in every supported table. One per table, because
+	// each table is a separate scan phase and a shared cursor used to mask
+	// every phase after the first.
+	foreach ( attic_fixture_meta_tables() as $spec ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- fixture insert.
+		$wpdb->insert(
+			$spec['table'],
+			[
+				$spec['fk'] => ATTIC_FIXTURE_ORPHAN_PARENT,
+				'meta_key'   => 'atticfx_orphan_meta',
+				'meta_value' => 'stale-meta',
+			]
+		);
+	}
+
 	echo "fixtures injected\n";
 }
 
@@ -68,14 +86,47 @@ function attic_fixtures_remove(): void {
 		$wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . ATTIC_FIXTURE_TABLE )
 	);
 
+	foreach ( attic_fixture_meta_tables() as $spec ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- fixture cleanup.
+		$wpdb->query(
+			$wpdb->prepare(
+				'DELETE FROM %i WHERE %i = %d AND meta_key = %s',
+				$spec['table'],
+				$spec['fk'],
+				ATTIC_FIXTURE_ORPHAN_PARENT,
+				'atticfx_orphan_meta'
+			)
+		);
+	}
+
 	echo "fixtures removed\n";
 }
 
+/**
+ * The meta tables Rule 6 scans, addressed through $wpdb so the fixtures land
+ * in the same place the rule looks (global user tables included).
+ *
+ * @return array<int,array{table:string, fk:string, label:string}>
+ */
+function attic_fixture_meta_tables(): array {
+	global $wpdb;
+
+	return [
+		[ 'table' => $wpdb->postmeta, 'fk' => 'post_id', 'label' => 'postmeta' ],
+		[ 'table' => $wpdb->commentmeta, 'fk' => 'comment_id', 'label' => 'commentmeta' ],
+		[ 'table' => $wpdb->usermeta, 'fk' => 'user_id', 'label' => 'usermeta' ],
+		[ 'table' => $wpdb->termmeta, 'fk' => 'term_id', 'label' => 'termmeta' ],
+	];
+}
+
+// This file is also require'd by acceptance.php purely for its functions, so
+// only act on an explicit subcommand instead of printing usage on include.
 $command = $argv[1] ?? '';
 
 match ( $command ) {
 	'inject' => attic_fixtures_inject(),
 	'remove' => attic_fixtures_remove(),
+	''       => null,
 	default  => echo_usage(),
 };
 

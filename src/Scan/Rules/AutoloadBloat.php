@@ -3,6 +3,7 @@ namespace Attic\Scan\Rules;
 
 use Attic\Scan\Cursor;
 use Attic\Scan\Finding;
+use Attic\Support\Log;
 use Attic\Support\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -60,7 +61,14 @@ final class AutoloadBloat implements Rule {
 		);
 
 		if ( ! is_array( $rows ) ) {
+			if ( $cursor->last_id === 0 ) {
+				Log::add( 'info', __( 'No autoloaded options found.', 'attic-safe-database-audit' ) );
+			}
 			return [ [], $cursor->mark_done() ];
+		}
+
+		if ( $cursor->last_id === 0 ) {
+			Log::add( 'info', __( 'Scanning autoloaded options…', 'attic-safe-database-audit' ) );
 		}
 
 		$has_more   = count( $rows ) > self::CHUNK;
@@ -86,6 +94,13 @@ final class AutoloadBloat implements Rule {
 				continue;
 			}
 
+			Log::add( 'warn', sprintf(
+				/* translators: 1: option name, 2: human-readable size */
+				__( 'Flagged: %1$s (%2$s)', 'attic-safe-database-audit' ),
+				$row->option_name,
+				size_format( (int) $row->sz )
+			) );
+
 			$findings[] = new Finding(
 				rule: $this->id(),
 				target_type: Finding::TYPE_OPTION,
@@ -100,6 +115,15 @@ final class AutoloadBloat implements Rule {
 					'tracked_requests' => null,
 				],
 			);
+		}
+
+		if ( ! $has_more ) {
+			Log::add( 'info', sprintf(
+				/* translators: 1: flagged count, 2: total scanned */
+				__( 'Autoload scan complete: %1$d flagged out of %2$d options checked.', 'attic-safe-database-audit' ),
+				count( $findings ),
+				$total_count
+			) );
 		}
 
 		$new_cursor = new Cursor(

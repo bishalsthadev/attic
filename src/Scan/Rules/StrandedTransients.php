@@ -3,6 +3,7 @@ namespace Attic\Scan\Rules;
 
 use Attic\Scan\Cursor;
 use Attic\Scan\Finding;
+use Attic\Support\Log;
 use Attic\Support\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -69,10 +70,23 @@ final class StrandedTransients implements Rule {
 		global $wpdb;
 
 		if ( self::external_cache_active() ) {
+			Log::add( 'info', __( 'External object cache detected; transients are not in the database.', 'attic-safe-database-audit' ) );
 			return [
 				[],
-				new Cursor( 0, true, [ 'external_cache' => true ] ),
+				new Cursor( 0, true, [ 'external_cache' => true, 'logged_phase' => 'done' ] ),
 			];
+		}
+
+		$phase        = $cursor->stat( 'phase', 'A' );
+		$logged_phase = $cursor->stat( 'logged_phase' );
+
+		if ( $phase !== $logged_phase ) {
+			match ( $phase ) {
+				'A' => Log::add( 'info', __( 'Scanning transient timeouts (phase A)…', 'attic-safe-database-audit' ) ),
+				'B' => Log::add( 'info', __( 'Scanning orphan timeout rows (phase B)…', 'attic-safe-database-audit' ) ),
+				'C' => Log::add( 'info', __( 'Scanning large transients without timeouts (phase C)…', 'attic-safe-database-audit' ) ),
+				default => null,
+			};
 		}
 
 		return match ( $cursor->stat( 'phase', 'A' ) ) {
@@ -121,6 +135,13 @@ final class StrandedTransients implements Rule {
 				continue;
 			}
 
+			Log::add( 'warn', sprintf(
+				/* translators: 1: transient name, 2: expiration date */
+				__( 'Flagged: %1$s (expired %2$s)', 'attic-safe-database-audit' ),
+				$value_key,
+				gmdate( 'Y-m-d H:i:s', (int) $row->option_value )
+			) );
+
 			$findings[] = new Finding(
 				rule: $this->id(),
 				target_type: Finding::TYPE_TRANSIENT,
@@ -139,10 +160,13 @@ final class StrandedTransients implements Rule {
 		$last = $rows ? (int) end( $rows )->option_id : $cursor->last_id;
 
 		$new_cursor = new Cursor(
-			$last,
-			! $has_more,
+			// The keyset position belongs to THIS phase only. Carrying it into
+			// phase B would make phase B skip every row below this watermark.
+			$has_more ? $last : 0,
+			false, // Never done here — Phase B must still run.
 			array_merge( $cursor->stats(), [
-				'phase' => $has_more ? 'A' : 'B',
+				'phase'        => $has_more ? 'A' : 'B',
+				'logged_phase' => 'A',
 				'expired_found' => $cursor->stat( 'expired_found', 0 ) + count( $findings ),
 			] )
 		);
@@ -153,20 +177,29 @@ final class StrandedTransients implements Rule {
 	private function phase_orphan_timeouts( Cursor $cursor ): array {
 		global $wpdb;
 
+		// Both scopes: a site transient's timeout can be stranded exactly the
+		// same way, and phase A already reports on both.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see phase A.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT t.option_id, t.option_name
 				FROM {$wpdb->options} t
 				LEFT JOIN {$wpdb->options} v
-					ON v.option_name = CONCAT( '_transient_', SUBSTRING( t.option_name, %d ) )
-				WHERE t.option_name LIKE %s
+					ON v.option_name = CASE
+						WHEN t.option_name LIKE %s
+							THEN CONCAT( '_site_transient_', SUBSTRING( t.option_name, %d ) )
+						ELSE CONCAT( '_transient_', SUBSTRING( t.option_name, %d ) )
+					END
+				WHERE ( t.option_name LIKE %s OR t.option_name LIKE %s )
 					AND v.option_id IS NULL
 					AND t.option_id > %d
 				ORDER BY t.option_id ASC
 				LIMIT %d",
+				$wpdb->esc_like( self::SITE_TIMEOUT ) . '%',
+				strlen( self::SITE_TIMEOUT ) + 1,
 				strlen( self::TIMEOUT_PREFIX ) + 1,
 				$wpdb->esc_like( self::TIMEOUT_PREFIX ) . '%',
+				$wpdb->esc_like( self::SITE_TIMEOUT ) . '%',
 				$cursor->last_id,
 				self::CHUNK + 1
 			)
@@ -177,14 +210,31 @@ final class StrandedTransients implements Rule {
 
 		$findings = [];
 		foreach ( $rows as $row ) {
+			$is_site        = str_starts_with( $row->option_name, self::SITE_TIMEOUT );
+			$transient_name = ( $is_site ? self::SITE_VALUE : self::VALUE_PREFIX ) . substr(
+				$row->option_name,
+				strlen( $is_site ? self::SITE_TIMEOUT : self::TIMEOUT_PREFIX )
+			);
+
+			if ( self::is_protected( $transient_name ) ) {
+				continue;
+			}
+
+			Log::add( 'warn', sprintf(
+				/* translators: %s: transient name */
+				__( 'Flagged: %s (timeout without value)', 'attic-safe-database-audit' ),
+				$transient_name
+			) );
+
 			$findings[] = new Finding(
 				rule: $this->id(),
 				target_type: Finding::TYPE_TRANSIENT,
-				target_key: '_transient_' . substr( $row->option_name, strlen( self::TIMEOUT_PREFIX ) ),
+				target_key: $transient_name,
 				confidence: Finding::CONF_HIGH,
 				evidence: [
 					'reason'      => 'timeout_row_without_value',
 					'timeout_row' => $row->option_name,
+					'scope'       => $is_site ? 'site' : 'blog',
 				],
 			);
 		}
@@ -192,10 +242,12 @@ final class StrandedTransients implements Rule {
 		$last = $rows ? (int) end( $rows )->option_id : $cursor->last_id;
 
 		$new_cursor = new Cursor(
-			$last,
-			! $has_more,
+			// Reset for phase C — see phase A.
+			$has_more ? $last : 0,
+			false, // Never done here — Phase C must still run.
 			array_merge( $cursor->stats(), [
-				'phase' => $has_more ? 'B' : 'C',
+				'phase'        => $has_more ? 'B' : 'C',
+				'logged_phase' => 'B',
 				'orphan_timeouts_found' => $cursor->stat( 'orphan_timeouts_found', 0 ) + count( $findings ),
 			] )
 		);
@@ -238,6 +290,12 @@ final class StrandedTransients implements Rule {
 			if ( self::is_protected( $row->option_name ) ) {
 				continue;
 			}
+			Log::add( 'ok', sprintf(
+				/* translators: 1: transient name, 2: human-readable size */
+				__( 'Large transient: %1$s (%2$s) — informational only', 'attic-safe-database-audit' ),
+				$row->option_name,
+				size_format( (int) $row->sz )
+			) );
 			$findings[] = new Finding(
 				rule: $this->id(),
 				target_type: Finding::TYPE_TRANSIENT,
@@ -257,7 +315,8 @@ final class StrandedTransients implements Rule {
 			$last,
 			! $has_more,
 			array_merge( $cursor->stats(), [
-				'phase' => $has_more ? 'C' : 'done',
+				'phase'        => $has_more ? 'C' : 'done',
+				'logged_phase' => 'C',
 				'large_value_found' => $cursor->stat( 'large_value_found', 0 ) + count( $findings ),
 			] )
 		);

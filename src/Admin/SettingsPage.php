@@ -74,6 +74,32 @@ final class SettingsPage {
 			self::OPTION_GROUP,
 			'attic_section_main'
 		);
+
+		add_settings_section(
+			'attic_section_schedule',
+			__( 'Scheduled scans', 'attic-safe-database-audit' ),
+			static function (): void {
+				echo '<p class="description">' . esc_html__( 'Run scans automatically on a schedule and receive an email digest when complete. Requires WP-Cron or a system cron job.', 'attic-safe-database-audit' ) . '</p>';
+			},
+			self::OPTION_GROUP
+		);
+
+		add_settings_field(
+			'schedule_frequency',
+			__( 'Scan frequency', 'attic-safe-database-audit' ),
+			[ self::class, 'field_schedule_frequency' ],
+			self::OPTION_GROUP,
+			'attic_section_schedule'
+		);
+
+		add_settings_field(
+			'schedule_email',
+			__( 'Email recipient', 'attic-safe-database-audit' ),
+			[ self::class, 'field_schedule_email' ],
+			self::OPTION_GROUP,
+			'attic_section_schedule'
+		);
+
 	}
 
 	/**
@@ -96,12 +122,20 @@ final class SettingsPage {
 			array_map( 'sanitize_text_field', array_map( 'trim', explode( "\n", $protect_raw ) ) )
 		);
 
+		$frequency = sanitize_text_field( $input['schedule_frequency'] ?? 'none' );
+		$frequency = in_array( $frequency, [ 'daily', 'weekly', 'monthly', 'none' ], true ) ? $frequency : 'none';
+
+		$email = sanitize_text_field( $input['schedule_email'] ?? '' );
+		$email = is_email( $email ) ? $email : '';
+
 		return [
 			'autoload_size_floor'      => $floor_kb * 1024,
 			'purge_after_days'         => $purge,
 			'usage_min_days'           => $usage_days,
 			'keep_data_on_uninstall'   => ! empty( $input['keep_data_on_uninstall'] ),
 			'custom_protected_options' => implode( "\n", array_values( $protect ) ),
+			'schedule_frequency'       => $frequency,
+			'schedule_email'           => $email,
 		];
 	}
 
@@ -153,6 +187,42 @@ final class SettingsPage {
 			checked( Settings::load()->keep_data_on_uninstall(), true, false ),
 			esc_html__( 'Keep scan history and quarantine data when the plugin is deleted', 'attic-safe-database-audit' )
 		);
+	}
+
+	public static function field_schedule_frequency(): void {
+		$current = \Attic\Schedule\EmailDigest::frequency();
+		printf(
+			'<select name="%s[schedule_frequency]">
+				<option value="none" %s>%s</option>
+				<option value="daily" %s>%s</option>
+				<option value="weekly" %s>%s</option>
+				<option value="monthly" %s>%s</option>
+			</select>
+			<p class="description">%s</p>',
+			esc_attr( Settings::OPTION ),
+			selected( $current, 'none', false ),
+			esc_html__( 'Disabled', 'attic-safe-database-audit' ),
+			selected( $current, 'daily', false ),
+			esc_html__( 'Daily', 'attic-safe-database-audit' ),
+			selected( $current, 'weekly', false ),
+			esc_html__( 'Weekly', 'attic-safe-database-audit' ),
+			selected( $current, 'monthly', false ),
+			esc_html__( 'Monthly', 'attic-safe-database-audit' ),
+			esc_html__( 'Uses WP-Cron. For low-traffic sites, consider a system cron instead (run wp attic scan --schedule=daily for instructions).', 'attic-safe-database-audit' )
+		);
+	}
+
+	public static function field_schedule_email(): void {
+		$current = \Attic\Schedule\EmailDigest::recipient() ?? get_option( 'admin_email' );
+		printf(
+			'<input type="email" name="%s[schedule_email]" value="%s" class="regular-text" /> %s',
+			esc_attr( Settings::OPTION ),
+			esc_attr( $current ),
+			esc_html__( 'Receive an email digest after each scheduled scan completes.', 'attic-safe-database-audit' )
+		);
+		echo '<br /><button type="button" id="attic-send-test-mail" class="button button-secondary" style="margin-top:6px;">';
+		esc_html_e( 'Send Test Mail', 'attic-safe-database-audit' );
+		echo '</button><p id="attic-test-mail-status" role="status" aria-live="polite"></p>';
 	}
 
 	public static function render(): void {

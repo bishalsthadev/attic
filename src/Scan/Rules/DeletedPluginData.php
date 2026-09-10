@@ -5,6 +5,7 @@ use Attic\Inventory\Installed;
 use Attic\Inventory\PrefixMap;
 use Attic\Scan\Cursor;
 use Attic\Scan\Finding;
+use Attic\Support\Log;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -45,6 +46,14 @@ final class DeletedPluginData implements Rule {
 			return [ [], $cursor->mark_done() ];
 		}
 
+		if ( 0 === $index ) {
+			Log::add( 'info', sprintf(
+				/* translators: %d: number of map entries */
+				__( 'Checking %d plugin attribution entries…', 'attic-safe-database-audit' ),
+				count( $entries )
+			) );
+		}
+
 		$findings = [];
 
 		// Process a slice of map entries per tick to respect the budget.
@@ -67,30 +76,59 @@ final class DeletedPluginData implements Rule {
 				if ( '' === $prefix ) {
 					continue;
 				}
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- prefix lookup on own analysis target.
-				$rows = $wpdb->get_col(
+				// Size comes from the row itself; the map carries no sizes, so
+				// the previous $entry['size_bytes'] always resolved to 0.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- prefix lookup on own analysis target; results are unique per scan.
+				$rows = $wpdb->get_results(
 					$wpdb->prepare(
-						"SELECT option_name FROM {$wpdb->options}
-						WHERE option_name LIKE %s LIMIT %d",
+						"SELECT option_name, LENGTH(option_value) AS sz FROM {$wpdb->options}
+						WHERE option_name LIKE %s
+						ORDER BY option_id ASC
+						LIMIT %d",
 						$wpdb->esc_like( $prefix ) . '%',
-						self::MAX_PER_ENTRY + 1
+						self::MAX_PER_ENTRY
 					)
 				);
-				foreach ( array_slice( (array) $rows, 0, self::MAX_PER_ENTRY ) as $option_name ) {
+
+				foreach ( (array) $rows as $option_row ) {
+					$option_name = (string) $option_row->option_name;
+
 					if ( AutoloadBloat::is_protected( $option_name ) ) {
 						continue;
 					}
+					Log::add( 'warn', sprintf(
+						/* translators: 1: option name, 2: plugin slug */
+						__( 'Flagged: %1$s (owner: %2$s — absent from disk)', 'attic-safe-database-audit' ),
+						$option_name,
+						$slug
+					) );
 					$findings[] = $this->finding(
 						Finding::TYPE_OPTION,
-						(string) $option_name,
+						$option_name,
 						$slug,
-						(int) ( $entry['size_bytes'] ?? 0 )
+						(int) $option_row->sz
 					);
 				}
 			}
 		}
 
 		$done = $index >= count( $entries );
+
+		if ( ! $done ) {
+			Log::add( 'info', sprintf(
+				/* translators: 1: entries processed, 2: total entries */
+				__( 'Checked %1$d of %2$d plugin attribution entries…', 'attic-safe-database-audit' ),
+				$index,
+				count( $entries )
+			) );
+		} else {
+			Log::add( 'info', sprintf(
+				/* translators: 1: flagged count, 2: total entries */
+				__( 'Attribution scan complete: %1$d leftover(s) found across %2$d entries.', 'attic-safe-database-audit' ),
+				$cursor->stat( 'found', 0 ) + count( $findings ),
+				count( $entries )
+			) );
+		}
 
 		$new_cursor = new Cursor(
 			0,

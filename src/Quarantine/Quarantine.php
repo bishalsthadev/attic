@@ -55,6 +55,7 @@ final class Quarantine {
 				Finding::TYPE_TRANSIENT => self::transient( $row ),
 				Finding::TYPE_CRON      => self::cron( $row ),
 				Finding::TYPE_TABLE     => self::table( $row ),
+				Finding::TYPE_META      => self::meta( $row ),
 				default                 => null,
 			};
 
@@ -199,6 +200,145 @@ final class Quarantine {
 		];
 	}
 
+	/**
+	 * Meta tables Attic will touch, and the column names they use. Anything
+	 * not in this list is refused outright — the table name must never come
+	 * from the stored finding.
+	 *
+	 * @return array<string,array{table:string, pk:string, fk:string}>
+	 */
+	private static function meta_tables(): array {
+		global $wpdb;
+
+		return [
+			'postmeta'    => [ 'table' => $wpdb->postmeta, 'pk' => 'meta_id', 'fk' => 'post_id' ],
+			'commentmeta' => [ 'table' => $wpdb->commentmeta, 'pk' => 'meta_id', 'fk' => 'comment_id' ],
+			'usermeta'    => [ 'table' => $wpdb->usermeta, 'pk' => 'umeta_id', 'fk' => 'user_id' ],
+			'termmeta'    => [ 'table' => $wpdb->termmeta, 'pk' => 'meta_id', 'fk' => 'term_id' ],
+		];
+	}
+
+	/**
+	 * Capture an orphaned meta row verbatim, then delete it. Restore
+	 * re-inserts the row with its original id.
+	 */
+	private static function meta( object $row ): ?array {
+		global $wpdb;
+
+		// target_key is "<label>:<meta_id>"; both halves are validated here.
+		[ $label, $meta_id ] = array_pad( explode( ':', (string) $row->target_key, 2 ), 2, '' );
+
+		$spec    = self::meta_tables()[ $label ] ?? null;
+		$meta_id = (int) $meta_id;
+
+		if ( null === $spec || $meta_id <= 0 ) {
+			return null;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- capturing the raw row for restore; core meta APIs cannot address a parentless row.
+		$raw = $wpdb->get_row(
+			$wpdb->prepare( 'SELECT * FROM %i WHERE %i = %d', $spec['table'], $spec['pk'], $meta_id ),
+			ARRAY_A
+		);
+
+		if ( ! $raw ) {
+			return null; // Already gone.
+		}
+
+		// Re-check that the parent is still missing. A restored post between
+		// scan and action must not lose its meta.
+		if ( self::meta_parent_exists( $label, (int) ( $raw[ $spec['fk'] ] ?? 0 ) ) ) {
+			return null;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- targeted delete of one parentless row.
+		$deleted = $wpdb->delete( $spec['table'], [ $spec['pk'] => $meta_id ] );
+
+		if ( false === $deleted || 0 === $deleted ) {
+			return null;
+		}
+
+		return [
+			'payload'      => [ 'raw_row' => $raw ],
+			'restore_hint' => [ 'meta_table' => $label, 'meta_id' => $meta_id ],
+		];
+	}
+
+	/** Does the parent row a meta entry points at still exist? */
+	private static function meta_parent_exists( string $label, int $parent_id ): bool {
+		global $wpdb;
+
+		if ( $parent_id <= 0 ) {
+			return false;
+		}
+
+		$parents = [
+			'postmeta'    => [ $wpdb->posts, 'ID' ],
+			'commentmeta' => [ $wpdb->comments, 'comment_ID' ],
+			'usermeta'    => [ $wpdb->users, 'ID' ],
+			'termmeta'    => [ $wpdb->terms, 'term_id' ],
+		];
+
+		if ( ! isset( $parents[ $label ] ) ) {
+			return true; // Unknown table: assume present and refuse to act.
+		}
+
+		[ $table, $pk ] = $parents[ $label ];
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- existence check immediately before a destructive action; a cached answer would defeat the point.
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare( 'SELECT 1 FROM %i WHERE %i = %d LIMIT 1', $table, $pk, $parent_id )
+		);
+	}
+
+	private static function restore_meta( string $key, ?array $payload, ?array $hint ): bool|string {
+		global $wpdb;
+
+		$raw   = $payload['raw_row'] ?? null;
+		$label = (string) ( $hint['meta_table'] ?? '' );
+		$spec  = self::meta_tables()[ $label ] ?? null;
+
+		if ( ! is_array( $raw ) || null === $spec ) {
+			return false;
+		}
+
+		$meta_id = (int) ( $raw[ $spec['pk'] ] ?? 0 );
+		if ( $meta_id <= 0 ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- restore path; the row is addressed by primary key.
+		$exists = $wpdb->get_var(
+			$wpdb->prepare( 'SELECT 1 FROM %i WHERE %i = %d LIMIT 1', $spec['table'], $spec['pk'], $meta_id )
+		);
+		if ( $exists ) {
+			return 'conflict'; // The id was reused since quarantine.
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- re-inserting the captured row verbatim, original id included.
+		$inserted = $wpdb->insert( $spec['table'], $raw );
+
+		if ( false === $inserted ) {
+			return false;
+		}
+
+		self::flush_meta_cache( $label, (int) ( $raw[ $spec['fk'] ] ?? 0 ) );
+
+		return true;
+	}
+
+	private static function flush_meta_cache( string $label, int $parent_id ): void {
+		$types = [
+			'postmeta'    => 'post',
+			'commentmeta' => 'comment',
+			'usermeta'    => 'user',
+			'termmeta'    => 'term',
+		];
+		if ( isset( $types[ $label ] ) && $parent_id > 0 ) {
+			wp_cache_delete( $parent_id, $types[ $label ] . '_meta' );
+		}
+	}
+
 	private static function table( object $row ): ?array {
 		global $wpdb;
 
@@ -263,6 +403,7 @@ final class Quarantine {
 				Finding::TYPE_TRANSIENT => self::restore_transient( $item->target_key, $payload, $hint ),
 				Finding::TYPE_CRON      => self::restore_cron( $item->target_key, $payload, $hint ),
 				Finding::TYPE_TABLE     => self::restore_table( $item->target_key, $payload, $hint ),
+				Finding::TYPE_META      => self::restore_meta( $item->target_key, $payload, $hint ),
 				default                 => false,
 			};
 
@@ -436,8 +577,15 @@ final class Quarantine {
 
 	private static function table_exists( string $name ): bool {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- schema introspection.
-		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $name ) );
+
+		// esc_like matters here: table names are full of underscores, and in
+		// a LIKE pattern '_' matches any character. Unescaped, the uniqueness
+		// loop and the restore conflict check could both match a DIFFERENT
+		// table and refuse a legitimate restore.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- schema introspection; no core API.
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $name ) )
+		);
 	}
 
 	/**
