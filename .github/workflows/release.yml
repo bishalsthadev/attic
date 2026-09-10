@@ -1,0 +1,156 @@
+name: Release
+
+# Fires on a version tag (v2.0.0, v2.0.1-beta.1, ...). Can also be re-run
+# manually from the Actions tab — pick the tag itself under "Use workflow
+# from", not a branch, or the version checks below have nothing to compare.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.1"
+          tools: none
+
+      # The single most common self-inflicted release bug: the git tag,
+      # attic.php's Version header, and readme.txt's Stable tag drifting
+      # out of sync. Catch it before anything is built or published.
+      - name: Verify tag matches the plugin version
+        id: version
+        run: |
+          set -euo pipefail
+
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-.+)?)$ ]]; then
+            echo "::error::Ref '$TAG' is not a version tag (expected vX.Y.Z or vX.Y.Z-suffix). Re-run this workflow from a tag, not a branch."
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+
+          HEADER_VERSION=$(sed -n 's/^ \* Version:[[:space:]]*\([0-9A-Za-z.-]*\).*/\1/p' attic.php | head -1)
+          README_VERSION=$(sed -n 's/^Stable tag:[[:space:]]*\([0-9A-Za-z.-]*\).*/\1/p' readme.txt | head -1)
+
+          if [ "$VERSION" != "$HEADER_VERSION" ]; then
+            echo "::error::Tag $TAG (version $VERSION) does not match attic.php's Version header ($HEADER_VERSION)."
+            exit 1
+          fi
+          if [ "$VERSION" != "$README_VERSION" ]; then
+            echo "::error::Tag $TAG (version $VERSION) does not match readme.txt's Stable tag ($README_VERSION)."
+            exit 1
+          fi
+
+          SLUG=$(sed -n 's/^ \* Text Domain:[[:space:]]*\([a-z0-9-]*\).*/\1/p' attic.php | head -1)
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
+
+          # A hyphen suffix (e.g. 2.1.0-beta.1) marks a pre-release.
+          if [[ "$VERSION" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Lint PHP
+        run: |
+          set -euo pipefail
+          fail=0
+          while IFS= read -r -d '' f; do
+            php -l "$f" || fail=1
+          done < <(find src attic.php uninstall.php -name '*.php' -print0)
+          exit "$fail"
+
+      # Reuses the same script that builds the SVN-ready tree for
+      # wordpress.org, so the CI artifact and a manual release are always
+      # built the same way. It self-skips its plugin-check step here, since
+      # that needs a live WordPress install this job doesn't have.
+      - name: Build plugin
+        run: bash bin/build.sh
+
+      - name: Package zip
+        id: package
+        env:
+          SLUG: ${{ steps.version.outputs.slug }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          # The zip's top-level folder must be the plugin slug, matching
+          # what wordpress.org's own download zips look like — that's what
+          # WordPress expects to find when a user installs via
+          # Plugins > Add New > Upload, or extracts it straight into
+          # wp-content/plugins/.
+          STAGE="build/$SLUG"
+          rm -rf build
+          mkdir -p "$STAGE"
+          cp -r dist/trunk/. "$STAGE"
+
+          ZIP="$SLUG-$VERSION.zip"
+          (cd build && zip -rq "../$ZIP" "$SLUG")
+
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      # Pull this version's own section out of the changelog so the GitHub
+      # Release has real notes instead of a bare link back to the repo.
+      - name: Extract changelog section
+        id: changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          NOTES=$(awk -v marker="= $VERSION =" '
+            $0 == marker { found=1; next }
+            found && /^= [0-9]/ { exit }
+            found { print }
+          ' readme.txt)
+
+          if [ -z "$(echo "$NOTES" | tr -d '[:space:]')" ]; then
+            NOTES="No changelog entry found for $VERSION in readme.txt."
+          fi
+
+          {
+            echo "notes<<ATTIC_NOTES_EOF"
+            echo "$NOTES"
+            echo "ATTIC_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # Idempotent: re-running the workflow against the same tag (a manual
+      # re-dispatch, or a force-pushed tag) updates the existing release and
+      # replaces the zip instead of failing on "release already exists".
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.package.outputs.zip }}
+          NOTES: ${{ steps.changelog.outputs.notes }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+
+          flag=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flag+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Attic $VERSION" --notes "$NOTES" "${flag[@]}"
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --title "Attic $VERSION" --notes "$NOTES" "${flag[@]}"
+          fi
