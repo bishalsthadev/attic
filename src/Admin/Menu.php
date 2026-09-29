@@ -21,13 +21,16 @@ final class Menu {
 	}
 
 	public static function register(): void {
-		add_management_page(
+		$hook = add_management_page(
 			__( 'Attic — Database Audit', 'attic-safe-database-audit' ),
 			__( 'Attic', 'attic-safe-database-audit' ),
 			Caps::manage(),
 			self::PAGE_SLUG,
 			[ ScanPage::class, 'render' ]
 		);
+		if ( $hook ) {
+			add_action( 'load-' . $hook, [ ScanPage::class, 'handle_bulk' ] );
+		}
 	}
 
 	public static function assets( string $hook ): void {

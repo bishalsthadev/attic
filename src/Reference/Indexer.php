@@ -27,6 +27,9 @@ final class Indexer {
 
 	public static function inventory(): array {
 		$files = [];
+		// Attic's own attribution map and rules name every prefix it knows,
+		// so indexing ourselves would give every finding a code reference.
+		$self = realpath( dirname( \Attic\ATTIC_FILE ) );
 
 		foreach ( self::roots() as $root ) {
 			if ( is_file( $root ) ) {
@@ -45,9 +48,10 @@ final class Indexer {
 							$root,
 							\FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_FILEINFO
 						),
-						static function ( \SplFileInfo $current ): bool {
+						static function ( \SplFileInfo $current ) use ( $self ): bool {
 							if ( $current->isDir() ) {
-								return ! in_array( $current->getFilename(), self::SKIP_DIRS, true );
+								return ! in_array( $current->getFilename(), self::SKIP_DIRS, true )
+									&& $current->getRealPath() !== $self;
 							}
 							return true;
 						}
@@ -57,7 +61,7 @@ final class Indexer {
 				foreach ( $it as $file ) {
 					$files[] = $file->getPathname();
 				}
-			} catch ( \UnexpectedValueException ) {
+			} catch ( \UnexpectedValueException $e ) {
 				continue;
 			}
 		}
@@ -92,11 +96,11 @@ final class Indexer {
 		foreach ( $paths as $path ) {
 			$name = basename( $path );
 
-			if ( str_ends_with( $name, '.min.js' ) ) {
+			if ( substr( $name, -strlen( '.min.js' ) ) === '.min.js' ) {
 				continue;
 			}
 			foreach ( self::SKIP_DIRS as $dir ) {
-				if ( str_contains( $path, '/' . $dir . '/' ) || str_ends_with( $path, '/' . $dir ) ) {
+				if ( false !== strpos( $path, '/' . $dir . '/' ) || substr( $path, -strlen( '/' . $dir ) ) === '/' . $dir ) {
 					continue 2;
 				}
 			}
@@ -142,7 +146,7 @@ final class Indexer {
 					break;
 				case 'table':
 					// Search both the bare name and the suffix without our prefix.
-					$needle = str_starts_with( $key, $table_prefix )
+					$needle = 0 === strncmp( $key, $table_prefix, strlen( $table_prefix ) )
 						? substr( $key, strlen( $table_prefix ) )
 						: $key;
 					break;
@@ -199,7 +203,7 @@ final class Indexer {
 				if ( isset( $hits['literal'][ $needle ] ) ) {
 					continue;
 				}
-				if ( str_contains( $contents, $needle ) ) {
+				if ( false !== strpos( $contents, $needle ) ) {
 					$hits['literal'][ $needle ] = 1;
 				}
 			}
@@ -208,7 +212,7 @@ final class Indexer {
 				if ( isset( $hits['prefix'][ $needle ] ) ) {
 					continue;
 				}
-				if ( str_contains( $contents, $needle ) ) {
+				if ( false !== strpos( $contents, $needle ) ) {
 					$hits['prefix'][ $needle ] = 1;
 				}
 			}

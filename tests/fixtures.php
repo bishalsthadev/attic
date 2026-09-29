@@ -32,14 +32,11 @@ function attic_fixtures_inject(): void {
 	// Rule 3: orphaned table outside core's list, owned by nobody.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- fixture DDL.
 	$wpdb->query(
-		$wpdb->prepare(
-			'CREATE TABLE IF NOT EXISTS %i (
-				id bigint unsigned NOT NULL AUTO_INCREMENT,
-				payload varchar(255) NOT NULL DEFAULT "",
-				PRIMARY KEY  (id)
-			)',
-			$wpdb->prefix . ATTIC_FIXTURE_TABLE
-		)
+		'CREATE TABLE IF NOT EXISTS ' . \Attic\Support\Sql::id( $wpdb->prefix . ATTIC_FIXTURE_TABLE ) . ' (
+			id bigint unsigned NOT NULL AUTO_INCREMENT,
+			payload varchar(255) NOT NULL DEFAULT "",
+			PRIMARY KEY  (id)
+		)'
 	);
 
 	// Rule 4: expired transient pair.
@@ -83,16 +80,14 @@ function attic_fixtures_remove(): void {
 
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- fixture DDL cleanup.
 	$wpdb->query(
-		$wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . ATTIC_FIXTURE_TABLE )
+		'DROP TABLE IF EXISTS ' . \Attic\Support\Sql::id( $wpdb->prefix . ATTIC_FIXTURE_TABLE )
 	);
 
 	foreach ( attic_fixture_meta_tables() as $spec ) {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- fixture cleanup.
 		$wpdb->query(
 			$wpdb->prepare(
-				'DELETE FROM %i WHERE %i = %d AND meta_key = %s',
-				$spec['table'],
-				$spec['fk'],
+				'DELETE FROM ' . \Attic\Support\Sql::id( $spec['table'] ) . ' WHERE ' . \Attic\Support\Sql::id( $spec['fk'] ) . ' = %d AND meta_key = %s',
 				ATTIC_FIXTURE_ORPHAN_PARENT,
 				'atticfx_orphan_meta'
 			)
@@ -123,12 +118,18 @@ function attic_fixture_meta_tables(): array {
 // only act on an explicit subcommand instead of printing usage on include.
 $command = $argv[1] ?? '';
 
-match ( $command ) {
-	'inject' => attic_fixtures_inject(),
-	'remove' => attic_fixtures_remove(),
-	''       => null,
-	default  => echo_usage(),
-};
+switch ( $command ) {
+	case 'inject':
+		attic_fixtures_inject();
+		break;
+	case 'remove':
+		attic_fixtures_remove();
+		break;
+	case '':
+		break;
+	default:
+		echo_usage();
+}
 
 function echo_usage(): void {
 	echo "usage: wp eval-file fixtures.php [inject|remove]\n";

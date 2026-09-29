@@ -55,7 +55,7 @@ final class StrandedTransients implements Rule {
 
 	public static function is_protected( string $key ): bool {
 		foreach ( self::PROTECTED_SUFFIXES as $suffix ) {
-			if ( $key === $suffix || str_ends_with( $key, '_' . $suffix ) ) {
+			if ( $key === $suffix || substr( $key, -strlen( '_' . $suffix ) ) === '_' . $suffix ) {
 				return true;
 			}
 		}
@@ -81,19 +81,27 @@ final class StrandedTransients implements Rule {
 		$logged_phase = $cursor->stat( 'logged_phase' );
 
 		if ( $phase !== $logged_phase ) {
-			match ( $phase ) {
-				'A' => Log::add( 'info', __( 'Scanning transient timeouts (phase A)…', 'attic-safe-database-audit' ) ),
-				'B' => Log::add( 'info', __( 'Scanning orphan timeout rows (phase B)…', 'attic-safe-database-audit' ) ),
-				'C' => Log::add( 'info', __( 'Scanning large transients without timeouts (phase C)…', 'attic-safe-database-audit' ) ),
-				default => null,
-			};
+			switch ( $phase ) {
+				case 'A':
+					Log::add( 'info', __( 'Scanning transient timeouts (phase A)…', 'attic-safe-database-audit' ) );
+					break;
+				case 'B':
+					Log::add( 'info', __( 'Scanning orphan timeout rows (phase B)…', 'attic-safe-database-audit' ) );
+					break;
+				case 'C':
+					Log::add( 'info', __( 'Scanning large transients without timeouts (phase C)…', 'attic-safe-database-audit' ) );
+					break;
+			}
 		}
 
-		return match ( $cursor->stat( 'phase', 'A' ) ) {
-			'A' => $this->phase_expired( $cursor ),
-			'B' => $this->phase_orphan_timeouts( $cursor ),
-			default => $this->phase_value_only( $cursor ),
-		};
+		switch ( $cursor->stat( 'phase', 'A' ) ) {
+			case 'A':
+				return $this->phase_expired( $cursor );
+			case 'B':
+				return $this->phase_orphan_timeouts( $cursor );
+			default:
+				return $this->phase_value_only( $cursor );
+		}
 	}
 
 	private function phase_expired( Cursor $cursor ): array {
@@ -124,7 +132,7 @@ final class StrandedTransients implements Rule {
 
 		$findings = [];
 		foreach ( $rows as $row ) {
-			$is_site   = str_starts_with( $row->option_name, self::SITE_TIMEOUT );
+			$is_site   = 0 === strncmp( $row->option_name, self::SITE_TIMEOUT, strlen( self::SITE_TIMEOUT ) );
 			$value_pre = $is_site ? self::SITE_VALUE : self::VALUE_PREFIX;
 			$value_key = $value_pre . substr(
 				$row->option_name,
@@ -143,17 +151,19 @@ final class StrandedTransients implements Rule {
 			) );
 
 			$findings[] = new Finding(
-				rule: $this->id(),
-				target_type: Finding::TYPE_TRANSIENT,
-				target_key: $value_key,
-				confidence: Finding::CONF_HIGH,
-				evidence: [
-					'reason'       => 'timeout_passed',
-					'timeout_row'  => $row->option_name,
-					'expired_at'   => gmdate( 'Y-m-d H:i:s', (int) $row->option_value ),
-					'scope'        => $is_site ? 'site' : 'blog',
-					'pair_removal' => __( 'Both the value row and the timeout row are removed together.', 'attic-safe-database-audit' ),
-				],
+				[
+					'rule'        => $this->id(),
+					'target_type' => Finding::TYPE_TRANSIENT,
+					'target_key'  => $value_key,
+					'confidence'  => Finding::CONF_HIGH,
+					'evidence'    => [
+						'reason'       => 'timeout_passed',
+						'timeout_row'  => $row->option_name,
+						'expired_at'   => gmdate( 'Y-m-d H:i:s', (int) $row->option_value ),
+						'scope'        => $is_site ? 'site' : 'blog',
+						'pair_removal' => __( 'Both the value row and the timeout row are removed together.', 'attic-safe-database-audit' ),
+					],
+				]
 			);
 		}
 
@@ -210,7 +220,7 @@ final class StrandedTransients implements Rule {
 
 		$findings = [];
 		foreach ( $rows as $row ) {
-			$is_site        = str_starts_with( $row->option_name, self::SITE_TIMEOUT );
+			$is_site        = 0 === strncmp( $row->option_name, self::SITE_TIMEOUT, strlen( self::SITE_TIMEOUT ) );
 			$transient_name = ( $is_site ? self::SITE_VALUE : self::VALUE_PREFIX ) . substr(
 				$row->option_name,
 				strlen( $is_site ? self::SITE_TIMEOUT : self::TIMEOUT_PREFIX )
@@ -227,15 +237,17 @@ final class StrandedTransients implements Rule {
 			) );
 
 			$findings[] = new Finding(
-				rule: $this->id(),
-				target_type: Finding::TYPE_TRANSIENT,
-				target_key: $transient_name,
-				confidence: Finding::CONF_HIGH,
-				evidence: [
-					'reason'      => 'timeout_row_without_value',
-					'timeout_row' => $row->option_name,
-					'scope'       => $is_site ? 'site' : 'blog',
-				],
+				[
+					'rule'        => $this->id(),
+					'target_type' => Finding::TYPE_TRANSIENT,
+					'target_key'  => $transient_name,
+					'confidence'  => Finding::CONF_HIGH,
+					'evidence'    => [
+						'reason'      => 'timeout_row_without_value',
+						'timeout_row' => $row->option_name,
+						'scope'       => $is_site ? 'site' : 'blog',
+					],
+				]
 			);
 		}
 
@@ -297,15 +309,17 @@ final class StrandedTransients implements Rule {
 				size_format( (int) $row->sz )
 			) );
 			$findings[] = new Finding(
-				rule: $this->id(),
-				target_type: Finding::TYPE_TRANSIENT,
-				target_key: $row->option_name,
-				size_bytes: (int) $row->sz,
-				confidence: Finding::CONF_INFO,
-				evidence: [
-					'reason' => 'large_transient_without_timeout',
-					'note'   => __( 'Legitimate but large; informational only.', 'attic-safe-database-audit' ),
-				],
+				[
+					'rule'        => $this->id(),
+					'target_type' => Finding::TYPE_TRANSIENT,
+					'target_key'  => $row->option_name,
+					'size_bytes'  => (int) $row->sz,
+					'confidence'  => Finding::CONF_INFO,
+					'evidence'    => [
+						'reason' => 'large_transient_without_timeout',
+						'note'   => __( 'Legitimate but large; informational only.', 'attic-safe-database-audit' ),
+					],
+				]
 			);
 		}
 

@@ -105,7 +105,11 @@ final class AutoloadTracker {
 		return apply_filters( 'attic_tracked_autoload_options', $candidate );
 	}
 
-	public function note_read( mixed $value ): mixed {
+	/**
+	 * @param mixed $value The option value, passed through unchanged.
+	 * @return mixed
+	 */
+	public function note_read( $value ) {
 		$name = substr( (string) current_filter(), strlen( 'option_' ) );
 
 		if ( ! isset( $this->seen[ $name ] ) ) {

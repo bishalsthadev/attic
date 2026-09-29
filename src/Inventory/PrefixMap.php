@@ -100,7 +100,7 @@ final class PrefixMap {
 				foreach ( (array) ( $entry[ $kind ] ?? [] ) as $prefix ) {
 					$prefix = (string) $prefix;
 					$len    = strlen( $prefix );
-					if ( '' === $prefix || $len <= $best_len || ! str_starts_with( $name, $prefix ) ) {
+					if ( '' === $prefix || $len <= $best_len || 0 !== strncmp( $name, $prefix, strlen( $prefix ) ) ) {
 						continue;
 					}
 					$best_len = $len;

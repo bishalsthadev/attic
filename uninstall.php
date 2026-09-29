@@ -33,8 +33,8 @@ function attic_uninstall_site(): void {
 	];
 
 	foreach ( $tables as $attic_table ) {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- uninstall; dropping our own tables only, identifier bound with %i.
-		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . $attic_table ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- uninstall; dropping our own tables only, identifier backtick-quoted (%i needs WordPress 6.2).
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . str_replace( '`', '``', $wpdb->prefix . $attic_table ) . '`' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	// Quarantined tables are renamed, not dropped, so they can outlive the

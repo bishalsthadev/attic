@@ -102,18 +102,20 @@ final class AutoloadBloat implements Rule {
 			) );
 
 			$findings[] = new Finding(
-				rule: $this->id(),
-				target_type: Finding::TYPE_OPTION,
-				target_key: $row->option_name,
-				size_bytes: (int) $row->sz,
-				confidence: Finding::CONF_REVIEW,
-				evidence: [
-					'reason'           => 'size_above_floor',
-					'floor_bytes'      => $floor,
-					'reference_scan'   => 'pending',
-					'reference_note'   => __( 'Code references have not been checked yet; confidence stays at review until reference scanning runs.', 'attic-safe-database-audit' ),
-					'tracked_requests' => null,
-				],
+				[
+					'rule'        => $this->id(),
+					'target_type' => Finding::TYPE_OPTION,
+					'target_key'  => $row->option_name,
+					'size_bytes'  => (int) $row->sz,
+					'confidence'  => Finding::CONF_REVIEW,
+					'evidence'    => [
+						'reason'           => 'size_above_floor',
+						'floor_bytes'      => $floor,
+						'reference_scan'   => 'pending',
+						'reference_note'   => __( 'Code references have not been checked yet; confidence stays at review until reference scanning runs.', 'attic-safe-database-audit' ),
+						'tracked_requests' => null,
+					],
+				]
 			);
 		}
 

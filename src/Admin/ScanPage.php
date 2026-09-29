@@ -14,16 +14,30 @@ final class ScanPage {
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET param switching between read-only views.
-		match ( sanitize_key( (string) ( $_GET['view'] ?? '' ) ) ) {
-			'findings'   => self::render_findings(),
-			'quarantine' => QuarantinePage::render(),
-			'settings'   => SettingsPage::render(),
-			default      => self::render_scan(),
-		};
+		switch ( sanitize_key( (string) ( $_GET['view'] ?? '' ) ) ) {
+			case 'findings':
+				self::render_findings();
+				break;
+			case 'quarantine':
+				QuarantinePage::render();
+				break;
+			case 'settings':
+				SettingsPage::render();
+				break;
+			default:
+				self::render_scan();
+		}
 	}
 
-	private static function render_findings(): void {
-		global $wpdb;
+	/**
+	 * Bulk actions from the findings table. Runs on the page's load- hook,
+	 * before any admin output, so the redirect afterwards can still be sent.
+	 */
+	public static function handle_bulk(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET param; the POST below is nonce-checked.
+		if ( 'findings' !== sanitize_key( (string) ( $_GET['view'] ?? '' ) ) || ! Caps::current_user_can() ) {
+			return;
+		}
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only server variable compared against a literal.
 		if ( ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST'
@@ -63,6 +77,11 @@ final class ScanPage {
 				}
 			}
 		}
+	}
+
+	private static function render_findings(): void {
+		global $wpdb;
+
 		$table = new FindingsTable();
 		$table->prepare_items();
 
