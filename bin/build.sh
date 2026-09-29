@@ -19,6 +19,7 @@ mkdir -p "$DIST/trunk" "$DIST/tags/$VERSION" "$DIST/assets"
 # --- trunk -----------------------------------------------------------
 rsync -a \
   --exclude='deck/' \
+  --exclude='docs/' \
   --exclude='tests/' \
   --exclude='bin/' \
   --exclude='release/' \

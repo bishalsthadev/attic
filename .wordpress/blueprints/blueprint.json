@@ -1,0 +1,17 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"landingPage": "/wp-admin/tools.php?page=attic-safe-database-audit",
+	"preferredVersions": { "php": "8.3", "wp": "latest" },
+	"steps": [
+		{ "step": "login" },
+		{
+			"step": "installPlugin",
+			"pluginData": { "resource": "wordpress.org/plugins", "slug": "attic-safe-database-audit" },
+			"options": { "activate": true }
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php require_once '/wordpress/wp-load.php'; global $wpdb; update_option( 'elementor_remote_info_library', str_repeat( 'x', 220 * 1024 ), true ); update_option( 'elementor_pro_license_data', str_repeat( 'x', 120 * 1024 ), true ); update_option( 'wpseo_titles', str_repeat( 'x', 60 * 1024 ), true ); $wpdb->query( \"CREATE TABLE IF NOT EXISTS {$wpdb->prefix}yoast_indexable ( id bigint unsigned NOT NULL AUTO_INCREMENT, permalink text, PRIMARY KEY (id) )\" ); $wpdb->query( \"CREATE TABLE IF NOT EXISTS {$wpdb->prefix}e_events ( id bigint unsigned NOT NULL AUTO_INCREMENT, event_data text, PRIMARY KEY (id) )\" ); for ( $i = 0; $i < 200; $i++ ) { $wpdb->insert( $wpdb->prefix . 'yoast_indexable', [ 'permalink' => home_url( '/?p=' . $i ) ] ); } wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', 'elementor_usage_tracking' );"
+		}
+	]
+}
