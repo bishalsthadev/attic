@@ -1,6 +1,6 @@
 === Attic — Safe Database Cleanup (Undo-Friendly) ===
 Contributors: rainynewt
-Tags: database cleanup, autoloaded options, site health, database optimization, orphaned tables
+Tags: autoloaded options, site health, database cleanup, plugin leftovers, orphaned tables
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
@@ -8,81 +8,56 @@ Stable tag: 2.0.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Find and safely remove database junk left behind by deleted plugins — quarantine first, recoverable by default for 30 days.
+Fix Site Health's "autoloaded options" warning and clear out junk left by deleted plugins. Quarantined first, undoable for 30 days.
 
 == Description ==
 
-Every plugin you've ever installed left something behind. Bloated options, dead cron jobs, orphaned database tables, leftover transients — years of "uninstalled" plugins that never actually cleaned up after themselves. This bloat slows down every page load, because WordPress autoloads a lot of it on every single request. If Site Health told you that you have too many autoloaded options, this is what to do about it.
+**Site Health says "Autoloaded options could affect performance"? Attic shows you exactly what's causing it, and lets you remove it without risking your site.**
 
-Attic finds it. Safely.
+Every plugin you've ever installed left something behind: oversized options, dead cron jobs, orphaned database tables, stale transients. Deleting the plugin doesn't delete its data. WordPress loads a lot of that leftover data on every single page request, so years of "uninstalled" plugins quietly slow your site down.
 
-**The problem with every other cleanup plugin:** they delete first and ask questions later. One false positive and you've lost site settings.
+Attic finds it, shows you the evidence, and removes it **the undo-friendly way**:
 
-**How Attic is different — Quarantine, Never Delete:**
-- Tables you quarantine are renamed, not dropped — restorable by default for 30 days (configurable)
-- Every option is backed up before removal
-- Nothing is called orphaned with confidence until Attic has confirmed the owning plugin's *actual files* are gone from disk and searched your code for references — weak evidence stays at "review" rather than becoming a recommendation
+* **Nothing is deleted up front.** Tables are renamed, options are backed up. Restore anything in one click for 30 days (configurable).
+* **Nothing is guessed.** Before Attic calls something orphaned, it checks that the owning plugin's files are really gone and searches your code for any reference to it. Uncertain items stay marked "review".
+* **Nothing changes until you say so.** The scan is read-only.
 
-**What Attic finds:**
+= What Attic finds =
 
-* **Autoloaded option bloat** — oversized options that load on every page request, ranked by size against Site Health's 800 KB line.
-* **Ghost cron events** — scheduled hooks with no registered callback, firing forever and doing nothing.
-* **Orphaned tables** — tables no installed plugin claims, with reclaimable megabytes up front.
-* **Stranded transients** — expired timeout pairs and orphaned rows.
-* **Leftovers from deleted plugins** — data whose owning plugin is absent from disk entirely.
-* **Orphaned meta** — post meta, comment meta, user meta, and term meta whose parent row no longer exists.
+* **Autoloaded option bloat**: oversized options that load on every page, ranked by size against Site Health's 800 KB limit.
+* **Leftovers from deleted plugins**: options, tables and cron jobs whose plugin is no longer on disk.
+* **Orphaned tables**: tables no installed plugin claims, with the megabytes you'd get back.
+* **Ghost cron events**: scheduled jobs with no code behind them, firing forever and doing nothing.
+* **Stranded transients**: expired cache rows that never got cleaned up.
+* **Orphaned meta**: post, comment, user and term meta whose parent row is gone.
 
-Two rules outrank every feature:
+= Every finding shows its evidence =
 
-1. **Quarantine, never delete.** Options are stored before removal. Tables are renamed (`wp_attic_quarantined_*`), never dropped until a purge window passes.
-2. **Nothing is called orphaned until your code has been searched for it.** Attic reads through your plugins, mu-plugins and themes, plus `wp-config.php`, looking for every candidate name before promoting anything to high confidence. (PHP, JS, JSON and `.inc` files; `node_modules`, `vendor`, `dist` and `build` directories are skipped.)
+Which rule fired, which plugin the data belongs to, whether that plugin is still on disk, how many code references were found, and how big it is. A finding you can't check is a finding you shouldn't act on.
 
-Every finding shows its evidence inline: which rule fired, what it attributed to and whether that plugin exists on disk, how many code references were found, and the size. A finding you cannot audit is a finding you should not act on.
+= Who it's for =
 
-**Who this is for:**
-- Site owners who've installed/removed a lot of plugins over the years
-- Agencies maintaining client sites and doing housekeeping
-- Anyone whose Site Health page flags "autoloaded options" and doesn't know what to do about it
+* Site owners who've installed and removed a lot of plugins over the years
+* Agencies doing housekeeping on client sites (WP-CLI and scheduled scans included)
+* Anyone whose Site Health page flags autoloaded options and doesn't know what to do about it
 
-= How is this different from WP-Optimize or Advanced Database Cleaner? =
+= Also included =
 
-Those are established cleanup tools with direct delete/optimize actions. Attic takes a different default: nothing is permanently deleted up front — flagged tables are renamed (`wp_attic_quarantined_*`) and options are backed up first, with one-click restore inside the purge window (default 30 days, configurable). Permanent removal only happens once a quarantined batch passes the purge window un-restored, or if you purge it yourself on purpose. Attic also checks plugin files on disk and searches your code for references before promoting findings to high confidence, so uncertain items stay at "review."
+* **Scheduled scans** (daily, weekly or monthly) with an email digest of new and resolved findings
+* **Autoload trend chart** over your last 10 scans, exportable as PNG or CSV
+* **WP-CLI**: `wp attic scan`, `wp attic findings`, `wp attic quarantine`
+* **Multisite** network dashboard with per-site scan status
+* **No outbound requests.** No CDN, no tracking, no account. Everything runs on your server.
 
-= WP-CLI =
+= WP-CLI commands =
 
-Run scans from the command line for automation and CI/CD pipelines:
+Run scans from the command line, across client sites or in CI/CD pipelines:
 
 * `wp attic scan` — run a full database audit
 * `wp attic findings` — list and filter findings
 * `wp attic quarantine` — manage quarantine batches
 * `wp attic status` — check plugin status
 * `wp attic map status` — inspect the bundled attribution map
-
-= Scheduled Scans =
-
-Catch regressions without manual triggers. Schedule scans via WP-Cron or system cron, and receive an email digest when complete:
-
-* Daily, weekly, or monthly scan frequency
-* Email summary with findings count, new vs resolved findings, and total autoloaded size
-* Comparison between scans to detect regressions
-
-= Trend Charts =
-
-Visualize your database health over time:
-
-* Autoload size trend over the last 10 scans
-* 800 KB Site Health limit indicator
-* Trend direction (increasing, decreasing, stable)
-* Export chart as PNG or table as CSV
-
-= Multisite Support =
-
-Network admin dashboard for managing database health across all sites:
-
-* Aggregated findings across the network
-* Per-site scan status and autoload metrics
-* Network-wide scan capability
-* Proper handling of network-active plugins
 
 = Attribution Map =
 
@@ -99,6 +74,29 @@ Attic bundles Chart.js 4.4.4 (MIT) at `assets/vendor/chart.umd.min.js`, used
 only to draw the autoload trend chart in the admin. It is served from your own
 site. Attic makes no outbound network requests of any kind.
 
+= Developer filters =
+
+Protecting things from ever being flagged:
+
+* `attic_protected_options` — additional never-flag option names
+* `attic_protected_cron_hooks` — additional never-flag cron hooks
+* `attic_protected_tables` — additional never-flag tables
+* `attic_protected_transients` — additional never-flag transient names
+
+Attribution and scanning:
+
+* `attic_prefix_map_entries` — add or override attribution map entries
+* `attic_prefix_map_path` — load the attribution map from a different file
+* `attic_reference_scan_roots` — where the code search looks; for unusual layouts and custom content directories
+* `attic_scan_rules` — add or remove detection rules
+
+Behaviour:
+
+* `attic_manage_capability` — which capability may scan and quarantine (default `manage_options`)
+* `attic_purge_after_days` — override the quarantine purge window
+* `attic_tracked_autoload_options` — which options usage tracking watches
+* `attic_track_autoload_usage` — return false to disable usage tracking entirely
+
 == Installation ==
 
 1. Install and activate.
@@ -108,6 +106,26 @@ site. Attic makes no outbound network requests of any kind.
 5. Quarantine what you want gone — recoverable for 30 days by default (configurable) if you change your mind.
 
 == Frequently Asked Questions ==
+
+= How do I fix "Autoloaded options could affect performance" in Site Health? =
+
+Install Attic, go to Tools → Attic and run a scan. The autoload findings list every large autoloaded option by size, with the plugin it belongs to and whether that plugin is still installed. Quarantine the ones left behind by plugins you've deleted. Your autoload size drops right away, and anything you remove can be restored for 30 days.
+
+= Will this make my site faster? =
+
+If your autoloaded options are large, yes: WordPress loads them on every page request, so shrinking them cuts work on every page. Orphaned tables and meta mostly cost disk space and backup size rather than page speed. Attic shows sizes up front so you can see what's worth removing.
+
+= Is it safe to delete leftover plugin tables? =
+
+Only if the plugin that created them is really gone and nothing on your site still reads them. Some plugins share tables, and some keep data you'd want back if you reinstall. That's why Attic never drops a table straight away: it renames it to `wp_attic_quarantined_*`, so your site behaves as if it were deleted. If nothing breaks during the purge window, it's removed for good. If something does break, restore it in one click.
+
+= Is it safe to delete leftover plugin tables? =
+
+Only if nothing still uses them, and that's hard to know by looking at a table name. A table can belong to a plugin you still have, or be read by your theme or custom code. Attic checks that the owning plugin's files are gone and searches your plugins, themes and `wp-config.php` for the table name before calling it high confidence. Even then it doesn't drop the table. It renames it (`wp_attic_quarantined_*`), so if something breaks you restore it in one click.
+
+= How is this different from WP-Optimize or Advanced Database Cleaner? =
+
+Those are established cleanup tools with direct delete/optimize actions. Attic takes a different default: nothing is permanently deleted up front. Flagged tables are renamed and options are backed up first, with one-click restore inside the purge window (default 30 days, configurable). Permanent removal only happens once a quarantined batch passes the purge window un-restored, or if you purge it yourself on purpose. Attic also checks plugin files on disk and searches your code for references before promoting findings to high confidence, so uncertain items stay at "review". It also names the plugin each leftover belongs to.
 
 = Is this safe? =
 
@@ -147,28 +165,14 @@ No. Attic quarantines data (renames tables, copies options), never deletes. You 
 
 Attic correctly detects network-active plugins and never flags their data as orphaned, even if they're deactivated on individual sites.
 
-== Filters ==
+== Screenshots ==
 
-Protecting things from ever being flagged:
-
-* `attic_protected_options` — additional never-flag option names
-* `attic_protected_cron_hooks` — additional never-flag cron hooks
-* `attic_protected_tables` — additional never-flag tables
-* `attic_protected_transients` — additional never-flag transient names
-
-Attribution and scanning:
-
-* `attic_prefix_map_entries` — add or override attribution map entries
-* `attic_prefix_map_path` — load the attribution map from a different file
-* `attic_reference_scan_roots` — where the code search looks; for unusual layouts and custom content directories
-* `attic_scan_rules` — add or remove detection rules
-
-Behaviour:
-
-* `attic_manage_capability` — which capability may scan and quarantine (default `manage_options`)
-* `attic_purge_after_days` — override the quarantine purge window
-* `attic_tracked_autoload_options` — which options usage tracking watches
-* `attic_track_autoload_usage` — return false to disable usage tracking entirely
+1. Scan results: every finding shows its rule, confidence, size and the plugin it belongs to.
+2. Finding evidence: whether the owning plugin is on disk and how many code references were found.
+3. Quarantine: restore a whole batch in one click within the 30-day window.
+4. Autoload trend chart against Site Health's 800 KB limit.
+5. Settings: scheduled scans, email digest and purge window.
+6. Multisite network dashboard with per-site autoload and scan status.
 
 == Changelog ==
 

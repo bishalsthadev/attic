@@ -2,8 +2,9 @@
 dist/
 release/
 
-# WordPress.org assets (banners, icons)
-.wordpress/
+# WordPress.org assets (banners, icons); the Playground blueprint is tracked
+.wordpress/*
+!.wordpress/blueprints/
 
 # Dependencies (root only — assets/vendor/ holds bundled libraries we ship)
 /node_modules/

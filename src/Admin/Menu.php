@@ -18,6 +18,31 @@ final class Menu {
 		add_action( 'admin_enqueue_scripts', [ self::class, 'assets' ] );
 		add_action( 'admin_post_attic_restore_batch', [ QuarantinePage::class, 'handle_restore' ] );
 		add_action( 'wp_ajax_attic_send_test_mail', [ \Attic\Schedule\EmailDigest::class, 'ajax_send_test' ] );
+		add_filter( 'site_status_test_result', [ self::class, 'site_health_link' ] );
+	}
+
+	/**
+	 * Adds an "Analyze with Attic" button to core's autoloaded-options
+	 * warning, the moment users go looking for a fix.
+	 *
+	 * @param array<string,mixed> $result
+	 * @return array<string,mixed>
+	 */
+	public static function site_health_link( $result ) {
+		if ( ! is_array( $result )
+			|| 'autoloaded_options' !== ( $result['test'] ?? '' )
+			|| 'good' === ( $result['status'] ?? '' )
+			|| ! Caps::current_user_can()
+		) {
+			return $result;
+		}
+
+		$result['actions'] = ( $result['actions'] ?? '' ) . sprintf(
+			'<p><a class="button button-primary" href="%s">%s</a></p>',
+			esc_url( admin_url( 'tools.php?page=' . self::PAGE_SLUG ) ),
+			esc_html__( 'Analyze with Attic', 'attic-safe-database-audit' )
+		);
+		return $result;
 	}
 
 	public static function register(): void {
