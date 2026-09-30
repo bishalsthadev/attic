@@ -211,14 +211,14 @@ final class ReferenceScan implements Rule {
 		foreach ( $rows as $row ) {
 			$key         = (string) $row['target_key'];
 			$type        = (string) $row['target_type'];
-			$table_check = str_starts_with( $key, $GLOBALS['wpdb']->prefix )
+			$table_check = 0 === strncmp( $key, $GLOBALS['wpdb']->prefix, strlen( $GLOBALS['wpdb']->prefix ) )
 				? substr( $key, strlen( $GLOBALS['wpdb']->prefix ) )
 				: $key;
 
 			$code_refs  = isset( $literal[ $key ] ) || ( 'table' === $type && isset( $literal[ $table_check ] ) ) ? 1 : 0;
 			$prefix_ref = 0;
 			foreach ( $prefix as $pfx ) {
-				if ( str_starts_with( $key, $pfx ) || str_starts_with( $table_check, $pfx ) ) {
+				if ( 0 === strncmp( $key, $pfx, strlen( $pfx ) ) || 0 === strncmp( $table_check, $pfx, strlen( $pfx ) ) ) {
 					$prefix_ref = 1;
 					break;
 				}

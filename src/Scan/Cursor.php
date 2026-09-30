@@ -15,7 +15,11 @@ final class Cursor implements \JsonSerializable {
 		$this->stats   = $stats;
 	}
 
-	public function stat( string $key, mixed $default = null ): mixed {
+	/**
+	 * @param mixed $default Returned when the stat is missing.
+	 * @return mixed
+	 */
+	public function stat( string $key, $default = null ) {
 		return $this->stats[ $key ] ?? $default;
 	}
 

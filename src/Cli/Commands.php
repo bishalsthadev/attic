@@ -116,7 +116,7 @@ final class Commands {
 
 			$pct = (int) $payload['progress'];
 			if ( $pct > $last ) {
-				$progress->setProgress( $pct );
+				$progress->tick( $pct - $last );
 				$last = $pct;
 			}
 
@@ -323,12 +323,19 @@ final class Commands {
 	public function quarantine( array $args, array $assoc_args ): void {
 		$sub = array_shift( $args );
 
-		match ( $sub ) {
-			'list'    => $this->quarantine_list( $assoc_args ),
-			'restore' => $this->quarantine_restore( $args ),
-			'purge'   => $this->quarantine_purge( $args, $assoc_args ),
-			default   => \WP_CLI::error( 'Usage: wp attic quarantine <list|restore|purge>' ),
-		};
+		switch ( $sub ) {
+			case 'list':
+				$this->quarantine_list( $assoc_args );
+				break;
+			case 'restore':
+				$this->quarantine_restore( $args );
+				break;
+			case 'purge':
+				$this->quarantine_purge( $args, $assoc_args );
+				break;
+			default:
+				\WP_CLI::error( 'Usage: wp attic quarantine <list|restore|purge>' );
+		}
 	}
 
 	/**
@@ -427,10 +434,11 @@ final class Commands {
 	public function map( array $args, array $assoc_args ): void {
 		$sub = array_shift( $args );
 
-		match ( $sub ) {
-			'status' => $this->map_status(),
-			default  => \WP_CLI::error( 'Usage: wp attic map status' ),
-		};
+		if ( 'status' === $sub ) {
+			$this->map_status();
+			return;
+		}
+		\WP_CLI::error( 'Usage: wp attic map status' );
 	}
 
 	private function map_status(): void {

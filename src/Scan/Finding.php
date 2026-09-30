@@ -20,18 +20,34 @@ final class Finding {
 	public const STATE_QUARANTINED = 'quarantined';
 	public const STATE_RESTORED    = 'restored';
 
-	public function __construct(
-		public readonly string $rule,
-		public readonly string $target_type,
-		public readonly string $target_key,
-		public readonly int $size_bytes = 0,
-		public readonly string $confidence = self::CONF_REVIEW,
-		public readonly ?string $attributed_slug = null,
-		public readonly string $attributed_state = 'unknown',
-		public readonly int $code_refs = 0,
-		public readonly int $prefix_refs = 0,
-		public readonly array $evidence = [],
-	) {}
+	public string $rule;
+	public string $target_type;
+	public string $target_key;
+	public int $size_bytes;
+	public string $confidence;
+	public ?string $attributed_slug;
+	public string $attributed_state;
+	public int $code_refs;
+	public int $prefix_refs;
+	public array $evidence;
+
+	/**
+	 * @param array $f Keys: rule, target_type, target_key (required); size_bytes,
+	 *                 confidence, attributed_slug, attributed_state, code_refs,
+	 *                 prefix_refs, evidence (optional).
+	 */
+	public function __construct( array $f ) {
+		$this->rule             = (string) $f['rule'];
+		$this->target_type      = (string) $f['target_type'];
+		$this->target_key       = (string) $f['target_key'];
+		$this->size_bytes       = (int) ( $f['size_bytes'] ?? 0 );
+		$this->confidence       = (string) ( $f['confidence'] ?? self::CONF_REVIEW );
+		$this->attributed_slug  = isset( $f['attributed_slug'] ) ? (string) $f['attributed_slug'] : null;
+		$this->attributed_state = (string) ( $f['attributed_state'] ?? 'unknown' );
+		$this->code_refs        = (int) ( $f['code_refs'] ?? 0 );
+		$this->prefix_refs      = (int) ( $f['prefix_refs'] ?? 0 );
+		$this->evidence         = (array) ( $f['evidence'] ?? [] );
+	}
 
 	public static function fingerprint( string $rule, string $type, string $key ): string {
 		return sha1( $rule . '|' . $type . '|' . $key );

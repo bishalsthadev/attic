@@ -144,19 +144,21 @@ final class DeletedPluginData implements Rule {
 
 	private function finding( string $type, string $key, string $slug, int $size ): Finding {
 		return new Finding(
-			rule: $this->id(),
-			target_type: $type,
-			target_key: $key,
-			size_bytes: $size,
-			confidence: Finding::CONF_REVIEW, // Capped: reference scan pending.
-			attributed_slug: $slug,
-			attributed_state: 'absent',
-			evidence: [
-				'reason'         => 'owner_absent_from_disk',
-				'owner'          => $slug,
-				'reference_scan' => 'pending',
-				'reference_note' => __( 'wp-content has not been searched for this name yet.', 'attic-safe-database-audit' ),
-			],
+			[
+				'rule'             => $this->id(),
+				'target_type'      => $type,
+				'target_key'       => $key,
+				'size_bytes'       => $size,
+				'confidence'       => Finding::CONF_REVIEW, // Capped: reference scan pending.
+				'attributed_slug'  => $slug,
+				'attributed_state' => 'absent',
+				'evidence'         => [
+					'reason'         => 'owner_absent_from_disk',
+					'owner'          => $slug,
+					'reference_scan' => 'pending',
+					'reference_note' => __( 'wp-content has not been searched for this name yet.', 'attic-safe-database-audit' ),
+				],
+			]
 		);
 	}
 }

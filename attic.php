@@ -1,11 +1,12 @@
 <?php
 /**
  * Plugin Name:       Attic — Safe Database Cleanup (Undo-Friendly)
+ * Plugin URI:        https://wordpress.org/plugins/attic-safe-database-audit/
  * Description:       Safely cleans up database bloat left by old plugins — quarantines instead of deleting, and checks your code first.
- * Version:           2.0.0
- * Requires at least: 6.5
+ * Version:           2.1.0
+ * Requires at least: 5.6
  * Tested up to:      7.1
- * Requires PHP:      8.1
+ * Requires PHP:      7.4
  * Author:            Bishal Shrestha
  * Author URI:        https://profiles.wordpress.org/rainynewt/
  * License:           GPL v3 or later
@@ -15,7 +16,7 @@
 
 namespace Attic;
 
-const ATTIC_VERSION    = '2.0.0';
+const ATTIC_VERSION    = '2.1.0';
 const ATTIC_DB_VERSION = '2';
 const ATTIC_FILE       = __FILE__;
 const ATTIC_URL        = 'https://wordpress.org/plugins/attic-safe-database-audit/';
@@ -24,29 +25,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Guard: PHP 8.1+.
-if ( version_compare( PHP_VERSION, '8.1.0', '<' ) ) {
+// Guard: PHP 7.4+.
+if ( version_compare( PHP_VERSION, '7.4.0', '<' ) ) {
 	add_action(
 		'admin_notices',
 		static function () {
 			printf(
 				'<div class="notice notice-error"><p>%s</p></div>',
-				esc_html__( 'Attic requires PHP 8.1 or newer.', 'attic-safe-database-audit' )
+				esc_html__( 'Attic requires PHP 7.4 or newer.', 'attic-safe-database-audit' )
 			);
 		}
 	);
 	return;
 }
 
-// Guard: WP 6.5+.
+// Guard: WP 5.6+.
 global $wp_version;
-if ( isset( $wp_version ) && version_compare( $wp_version, '6.5', '<' ) ) {
+if ( isset( $wp_version ) && version_compare( $wp_version, '5.6', '<' ) ) {
 	add_action(
 		'admin_notices',
 		static function () {
 			printf(
 				'<div class="notice notice-error"><p>%s</p></div>',
-				esc_html__( 'Attic requires WordPress 6.5 or newer.', 'attic-safe-database-audit' )
+				esc_html__( 'Attic requires WordPress 5.6 or newer.', 'attic-safe-database-audit' )
 			);
 		}
 	);
@@ -55,7 +56,7 @@ if ( isset( $wp_version ) && version_compare( $wp_version, '6.5', '<' ) ) {
 
 spl_autoload_register(
 	static function ( string $class ): void {
-		if ( ! str_starts_with( $class, __NAMESPACE__ . '\\' ) ) {
+		if ( 0 !== strncmp( $class, __NAMESPACE__ . '\\', strlen( __NAMESPACE__ . '\\' ) ) ) {
 			return;
 		}
 		$rel  = str_replace( '\\', '/', substr( $class, strlen( __NAMESPACE__ . '\\' ) ) );

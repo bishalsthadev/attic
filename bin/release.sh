@@ -18,6 +18,7 @@ mkdir -p "$RELEASE_DIR" "$TMP_DIR/$PLUGIN_SLUG"
 
 rsync -a \
   --exclude='deck/' \
+  --exclude='docs/' \
   --exclude='tests/' \
   --exclude='bin/' \
   --exclude='release/' \

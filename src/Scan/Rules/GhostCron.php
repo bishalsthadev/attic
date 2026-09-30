@@ -100,7 +100,7 @@ final class GhostCron implements Rule {
 			$attributed = null;
 			foreach ( \Attic\Inventory\PrefixMap::load()->entries() as $entry ) {
 				foreach ( (array) ( $entry['cron'] ?? [] ) as $prefix ) {
-					if ( '' !== $prefix && str_starts_with( $hook, $prefix ) ) {
+					if ( '' !== $prefix && 0 === strncmp( $hook, $prefix, strlen( $prefix ) ) ) {
 						$attributed = $entry;
 						break 2;
 					}
@@ -118,20 +118,22 @@ final class GhostCron implements Rule {
 			) );
 
 			$findings[] = new Finding(
-				rule: $this->id(),
-				target_type: Finding::TYPE_CRON,
-				target_key: $hook,
-				confidence: $absent_from_disk ? Finding::CONF_HIGH : Finding::CONF_REVIEW,
-				attributed_slug: $attributed['slug'] ?? null,
-				attributed_state: $absent_from_disk ? 'absent' : ( $attributed ? 'installed' : 'unknown' ),
-				evidence: [
-					'reason'         => 'no_registered_callback',
-					'timing_note'    => __( 'Callback registration is contextual; a bare negative stays at review unless the owner is absent from disk.', 'attic-safe-database-audit' ),
-					'next_run'       => $hooks[ $hook ]['next_run'],
-					'event_count'    => $hooks[ $hook ]['count'] ?? 1,
-					'args'           => $hooks[ $hook ]['args'],
-					'reference_scan' => 'pending',
-				],
+				[
+					'rule'             => $this->id(),
+					'target_type'      => Finding::TYPE_CRON,
+					'target_key'       => $hook,
+					'confidence'       => $absent_from_disk ? Finding::CONF_HIGH : Finding::CONF_REVIEW,
+					'attributed_slug'  => $attributed['slug'] ?? null,
+					'attributed_state' => $absent_from_disk ? 'absent' : ( $attributed ? 'installed' : 'unknown' ),
+					'evidence'         => [
+						'reason'         => 'no_registered_callback',
+						'timing_note'    => __( 'Callback registration is contextual; a bare negative stays at review unless the owner is absent from disk.', 'attic-safe-database-audit' ),
+						'next_run'       => $hooks[ $hook ]['next_run'],
+						'event_count'    => $hooks[ $hook ]['count'] ?? 1,
+						'args'           => $hooks[ $hook ]['args'],
+						'reference_scan' => 'pending',
+					],
+				]
 			);
 		}
 

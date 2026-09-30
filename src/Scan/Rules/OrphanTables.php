@@ -55,7 +55,7 @@ final class OrphanTables implements Rule {
 	private static function out_of_scope( string $name ): bool {
 		global $wpdb;
 
-		if ( ! str_starts_with( $name, $wpdb->prefix ) ) {
+		if ( 0 !== strncmp( $name, $wpdb->prefix, strlen( $wpdb->prefix ) ) ) {
 			return true; // Different install, or a non-WordPress table.
 		}
 
@@ -92,8 +92,8 @@ final class OrphanTables implements Rule {
 		}
 		// Also exclude anything we quarantined ourselves, plus non-standard
 		// nested prefixes (e.g. wp_pc_attic_*).
-		$attic_suffix_match = static fn( string $name ) => str_contains( $name, '_attic_' )
-			|| str_starts_with( $name, $wpdb->prefix . 'attic_' );
+		$attic_suffix_match = static fn( string $name ) => false !== strpos( $name, '_attic_' )
+			|| 0 === strncmp( $name, $wpdb->prefix . 'attic_', strlen( $wpdb->prefix . 'attic_' ) );
 
 		$core = apply_filters( 'attic_protected_tables', $core );
 
@@ -142,7 +142,7 @@ final class OrphanTables implements Rule {
 
 		foreach ( $candidate as $table ) {
 			$name       = $table['name'];
-			$suffix     = str_starts_with( $name, $GLOBALS['wpdb']->prefix )
+			$suffix     = 0 === strncmp( $name, $GLOBALS['wpdb']->prefix, strlen( $GLOBALS['wpdb']->prefix ) )
 				? substr( $name, strlen( $GLOBALS['wpdb']->prefix ) )
 				: $name;
 
@@ -172,20 +172,22 @@ final class OrphanTables implements Rule {
 			) );
 
 			$findings[] = new Finding(
-				rule: $this->id(),
-				target_type: Finding::TYPE_TABLE,
-				target_key: $name,
-				size_bytes: $table['bytes'],
-				confidence: $confidence,
-				attributed_slug: $slug,
-				attributed_state: $state,
-				evidence: [
-					'reason'           => $state,
-					'estimated_rows'   => $table['rows'],
-					'reclaimable'      => size_format( $table['bytes'] ),
-					'reference_scan'   => 'pending',
-					'reference_note'   => __( 'Table suffix was not searched against wp-content yet.', 'attic-safe-database-audit' ),
-				],
+				[
+					'rule'             => $this->id(),
+					'target_type'      => Finding::TYPE_TABLE,
+					'target_key'       => $name,
+					'size_bytes'       => $table['bytes'],
+					'confidence'       => $confidence,
+					'attributed_slug'  => $slug,
+					'attributed_state' => $state,
+					'evidence'         => [
+						'reason'           => $state,
+						'estimated_rows'   => $table['rows'],
+						'reclaimable'      => size_format( $table['bytes'] ),
+						'reference_scan'   => 'pending',
+						'reference_note'   => __( 'Table suffix was not searched against wp-content yet.', 'attic-safe-database-audit' ),
+					],
+				]
 			);
 		}
 

@@ -22,21 +22,6 @@ require_once __DIR__ . '/fixtures.php';
 
 global $wpdb;
 
-// Keep the reference indexer out of our own source tree, otherwise these
-// test files literal-match every needle and demote everything to review.
-$attic_dir = WP_PLUGIN_DIR . '/attic';
-add_filter(
-	'attic_reference_scan_roots',
-	static function ( array $roots ) use ( $attic_dir ): array {
-		return array_values(
-			array_filter(
-				$roots,
-				static fn( $root ) => ! str_starts_with( (string) $root, $attic_dir )
-			)
-		);
-	}
-);
-
 // Rule 5 needs an owner-absent map entry for atticdl_*.
 $map_filter = static function ( string $path ): string {
 	$map = json_decode( (string) file_get_contents( $path ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test harness.
@@ -96,8 +81,7 @@ function attic_acceptance_findings( int $scan_id ): array {
 	global $wpdb;
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
-			'SELECT * FROM %i WHERE scan_id = %d',
-			"{$wpdb->prefix}attic_findings",
+			'SELECT * FROM ' . \Attic\Support\Sql::id( "{$wpdb->prefix}attic_findings" ) . ' WHERE scan_id = %d',
 			$scan_id
 		),
 		ARRAY_A

@@ -23,7 +23,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.1"
+          php-version: "7.4"
           tools: none
 
       # The single most common self-inflicted release bug: the git tag,

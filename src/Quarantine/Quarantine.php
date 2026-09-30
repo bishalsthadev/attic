@@ -2,6 +2,7 @@
 namespace Attic\Quarantine;
 
 use Attic\Scan\Finding;
+use Attic\Support\Sql;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -50,14 +51,25 @@ final class Quarantine {
 		$skipped     = 0;
 
 		foreach ( $rows as $row ) {
-			$result = match ( $row->target_type ) {
-				Finding::TYPE_OPTION    => self::option( $row ),
-				Finding::TYPE_TRANSIENT => self::transient( $row ),
-				Finding::TYPE_CRON      => self::cron( $row ),
-				Finding::TYPE_TABLE     => self::table( $row ),
-				Finding::TYPE_META      => self::meta( $row ),
-				default                 => null,
-			};
+			switch ( $row->target_type ) {
+				case Finding::TYPE_OPTION:
+					$result = self::option( $row );
+					break;
+				case Finding::TYPE_TRANSIENT:
+					$result = self::transient( $row );
+					break;
+				case Finding::TYPE_CRON:
+					$result = self::cron( $row );
+					break;
+				case Finding::TYPE_TABLE:
+					$result = self::table( $row );
+					break;
+				case Finding::TYPE_META:
+					$result = self::meta( $row );
+					break;
+				default:
+					$result = null;
+			}
 
 			if ( null === $result ) {
 				++$skipped;
@@ -140,7 +152,7 @@ final class Quarantine {
 
 		$key = $row->target_key;
 
-		$is_site   = str_starts_with( $key, '_site_transient_' );
+		$is_site   = 0 === strncmp( $key, '_site_transient_', strlen( '_site_transient_' ) );
 		$timeout   = ( $is_site ? '_site_transient_timeout_' : '_transient_timeout_' )
 			. substr( $key, strlen( $is_site ? '_site_transient_' : '_transient_' ) );
 
@@ -235,11 +247,13 @@ final class Quarantine {
 			return null;
 		}
 
+		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared -- identifiers quoted by Sql::id() (%i needs WordPress 6.2); values stay bound by prepare().
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- capturing the raw row for restore; core meta APIs cannot address a parentless row.
 		$raw = $wpdb->get_row(
-			$wpdb->prepare( 'SELECT * FROM %i WHERE %i = %d', $spec['table'], $spec['pk'], $meta_id ),
+			$wpdb->prepare( 'SELECT * FROM ' . Sql::id( $spec['table'] ) . ' WHERE ' . Sql::id( $spec['pk'] ) . ' = %d', $meta_id ),
 			ARRAY_A
 		);
+		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
 
 		if ( ! $raw ) {
 			return null; // Already gone.
@@ -285,13 +299,16 @@ final class Quarantine {
 
 		[ $table, $pk ] = $parents[ $label ];
 
+		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared -- identifiers quoted by Sql::id() (%i needs WordPress 6.2); values stay bound by prepare().
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- existence check immediately before a destructive action; a cached answer would defeat the point.
 		return (bool) $wpdb->get_var(
-			$wpdb->prepare( 'SELECT 1 FROM %i WHERE %i = %d LIMIT 1', $table, $pk, $parent_id )
+			$wpdb->prepare( 'SELECT 1 FROM ' . Sql::id( $table ) . ' WHERE ' . Sql::id( $pk ) . ' = %d LIMIT 1', $parent_id )
 		);
+		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
 	}
 
-	private static function restore_meta( string $key, ?array $payload, ?array $hint ): bool|string {
+	/** @return bool|string True on success, false on failure, or "conflict". */
+	private static function restore_meta( string $key, ?array $payload, ?array $hint ) {
 		global $wpdb;
 
 		$raw   = $payload['raw_row'] ?? null;
@@ -307,10 +324,12 @@ final class Quarantine {
 			return false;
 		}
 
+		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared -- identifiers quoted by Sql::id() (%i needs WordPress 6.2); values stay bound by prepare().
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- restore path; the row is addressed by primary key.
 		$exists = $wpdb->get_var(
-			$wpdb->prepare( 'SELECT 1 FROM %i WHERE %i = %d LIMIT 1', $spec['table'], $spec['pk'], $meta_id )
+			$wpdb->prepare( 'SELECT 1 FROM ' . Sql::id( $spec['table'] ) . ' WHERE ' . Sql::id( $spec['pk'] ) . ' = %d LIMIT 1', $meta_id )
 		);
+		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
 		if ( $exists ) {
 			return 'conflict'; // The id was reused since quarantine.
 		}
@@ -344,7 +363,7 @@ final class Quarantine {
 
 		$name = $row->target_key;
 
-		$suffix = str_starts_with( $name, $wpdb->prefix )
+		$suffix = 0 === strncmp( $name, $wpdb->prefix, strlen( $wpdb->prefix ) )
 			? substr( $name, strlen( $wpdb->prefix ) )
 			: $name;
 
@@ -359,10 +378,10 @@ final class Quarantine {
 		// RENAME is effectively instant regardless of size and fully intact.
 		// NOTE: DDL reports 0 affected rows, so query() returns 0 — check
 		// against false, not truthiness, or a successful rename looks broken.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- DDL has no core API; identifiers bound via %i.
-		$ok = $wpdb->query(
-			$wpdb->prepare( 'RENAME TABLE %i TO %i', $name, $renamed )
-		);
+		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared -- identifiers quoted by Sql::id() (%i needs WordPress 6.2); values stay bound by prepare().
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- DDL has no core API.
+		$ok = $wpdb->query( 'RENAME TABLE ' . Sql::id( $name ) . ' TO ' . Sql::id( $renamed ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
 
 		if ( false === $ok ) {
 			return null;
@@ -398,14 +417,25 @@ final class Quarantine {
 		foreach ( (array) $items as $item ) {
 			$payload = json_decode( (string) $item->payload, true );
 			$hint    = json_decode( (string) $item->restore_hint, true );
-			$ok      = match ( $item->target_type ) {
-				Finding::TYPE_OPTION    => self::restore_option( $item->target_key, $payload, $hint ),
-				Finding::TYPE_TRANSIENT => self::restore_transient( $item->target_key, $payload, $hint ),
-				Finding::TYPE_CRON      => self::restore_cron( $item->target_key, $payload, $hint ),
-				Finding::TYPE_TABLE     => self::restore_table( $item->target_key, $payload, $hint ),
-				Finding::TYPE_META      => self::restore_meta( $item->target_key, $payload, $hint ),
-				default                 => false,
-			};
+			switch ( $item->target_type ) {
+				case Finding::TYPE_OPTION:
+					$ok = self::restore_option( $item->target_key, $payload, $hint );
+					break;
+				case Finding::TYPE_TRANSIENT:
+					$ok = self::restore_transient( $item->target_key, $payload, $hint );
+					break;
+				case Finding::TYPE_CRON:
+					$ok = self::restore_cron( $item->target_key, $payload, $hint );
+					break;
+				case Finding::TYPE_TABLE:
+					$ok = self::restore_table( $item->target_key, $payload, $hint );
+					break;
+				case Finding::TYPE_META:
+					$ok = self::restore_meta( $item->target_key, $payload, $hint );
+					break;
+				default:
+					$ok = false;
+			}
 
 			if ( 'conflict' === $ok ) {
 				++$result['skipped'];
@@ -435,7 +465,8 @@ final class Quarantine {
 		return $result;
 	}
 
-	private static function restore_option( string $key, ?array $payload, ?array $hint ): bool|string {
+	/** @return bool|string True on success, false on failure, or "conflict". */
+	private static function restore_option( string $key, ?array $payload, ?array $hint ) {
 		$raw = $payload['raw_row'] ?? null;
 		if ( ! $raw || empty( $raw['option_name'] ) ) {
 			return false;
@@ -454,7 +485,8 @@ final class Quarantine {
 		return true;
 	}
 
-	private static function restore_transient( string $key, ?array $payload, ?array $hint ): bool|string {
+	/** @return bool|string True on success, false on failure, or "conflict". */
+	private static function restore_transient( string $key, ?array $payload, ?array $hint ) {
 		if ( ! $payload ) {
 			return false;
 		}
@@ -473,7 +505,8 @@ final class Quarantine {
 		return true;
 	}
 
-	private static function restore_cron( string $key, ?array $payload, ?array $hint ): bool|string {
+	/** @return bool|string True on success, false on failure, or "conflict". */
+	private static function restore_cron( string $key, ?array $payload, ?array $hint ) {
 		if ( empty( $payload['events'] ) || empty( $hint['hook'] ) ) {
 			return false;
 		}
@@ -498,7 +531,8 @@ final class Quarantine {
 		return true;
 	}
 
-	private static function restore_table( string $key, ?array $payload, ?array $hint ): bool|string {
+	/** @return bool|string True on success, false on failure, or "conflict". */
+	private static function restore_table( string $key, ?array $payload, ?array $hint ) {
 		global $wpdb;
 
 		$original = (string) ( $hint['original'] ?? $payload['original_name'] ?? '' );
@@ -510,10 +544,10 @@ final class Quarantine {
 			return 'conflict';
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- DDL reversal; 0-rows-affected is success for RENAME, hence !== false.
-		return false !== $wpdb->query(
-			$wpdb->prepare( 'RENAME TABLE %i TO %i', $renamed, $original )
-		);
+		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared -- identifiers quoted by Sql::id() (%i needs WordPress 6.2); values stay bound by prepare().
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- DDL reversal; 0-rows-affected is success for RENAME, hence !== false.
+		return false !== $wpdb->query( 'RENAME TABLE ' . Sql::id( $renamed ) . ' TO ' . Sql::id( $original ) );
+		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
@@ -560,8 +594,10 @@ final class Quarantine {
 				$hint    = json_decode( (string) $item->restore_hint, true );
 				$renamed = (string) ( $hint['renamed_to'] ?? '' );
 				if ( '' !== $renamed && self::table_exists( $renamed ) ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared -- identifiers quoted by Sql::id() (%i needs WordPress 6.2); values stay bound by prepare().
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- final irreversible drop behind a 30-day window and typed confirmation.
-					$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $renamed ) );
+					$wpdb->query( 'DROP TABLE IF EXISTS ' . Sql::id( $renamed ) );
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
 				}
 			}
 

@@ -4,6 +4,7 @@ namespace Attic\Scan\Rules;
 use Attic\Scan\Cursor;
 use Attic\Scan\Finding;
 use Attic\Support\Log;
+use Attic\Support\Sql;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -115,32 +116,28 @@ final class OrphanedMeta implements Rule {
 	private function scan_phase( Cursor $cursor, array $phase, int $phase_index, int $phase_count ): array {
 		global $wpdb;
 
-		// Identifiers are bound with %i so they are quoted by wpdb rather than
-		// interpolated into the statement.
+		// Identifiers are core table/column names quoted by Sql::id() (the %i
+		// placeholder needs WordPress 6.2); values stay bound by prepare().
+		$meta_pk   = Sql::id( $phase['meta_pk'] );
+		$fk        = Sql::id( $phase['fk'] );
+		$parent_pk = Sql::id( $phase['parent_pk'] );
+		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- identifiers quoted by Sql::id() (%i needs WordPress 6.2); values stay bound by prepare().
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- orphan scan of core meta tables; no core API exposes parentless rows, and results are unique per scan.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT m.%i AS attic_meta_id, m.%i AS attic_fk, m.meta_key AS attic_meta_key,
+				"SELECT m.{$meta_pk} AS attic_meta_id, m.{$fk} AS attic_fk, m.meta_key AS attic_meta_key,
 					LENGTH( m.meta_value ) AS attic_size
-				FROM %i m
-				LEFT JOIN %i p ON p.%i = m.%i
-				WHERE p.%i IS NULL
-					AND m.%i > %d
-				ORDER BY m.%i ASC
-				LIMIT %d',
-				$phase['meta_pk'],
-				$phase['fk'],
-				$phase['meta'],
-				$phase['parent'],
-				$phase['parent_pk'],
-				$phase['fk'],
-				$phase['parent_pk'],
-				$phase['meta_pk'],
+				FROM " . Sql::id( $phase['meta'] ) . ' m
+				LEFT JOIN ' . Sql::id( $phase['parent'] ) . " p ON p.{$parent_pk} = m.{$fk}
+				WHERE p.{$parent_pk} IS NULL
+					AND m.{$meta_pk} > %d
+				ORDER BY m.{$meta_pk} ASC
+				LIMIT %d",
 				$cursor->last_id,
-				$phase['meta_pk'],
 				self::CHUNK + 1
 			)
 		);
+		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 		$has_more = is_array( $rows ) && count( $rows ) > self::CHUNK;
 		$rows     = array_slice( (array) $rows, 0, self::CHUNK );
@@ -156,22 +153,24 @@ final class OrphanedMeta implements Rule {
 			) );
 
 			$findings[] = new Finding(
-				rule: $this->id(),
-				target_type: Finding::TYPE_META,
-				// The row id is the addressable target — quarantine needs to
-				// find exactly this row, and meta keys are not unique.
-				target_key: $phase['label'] . ':' . (int) $row->attic_meta_id,
-				size_bytes: (int) $row->attic_size,
-				confidence: Finding::CONF_HIGH,
-				evidence: [
-					'reason'      => 'parent_row_missing',
-					'meta_table'  => $phase['label'],
-					'meta_id'     => (int) $row->attic_meta_id,
-					// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- an array key in the evidence payload, not a query argument.
-					'meta_key'    => (string) $row->attic_meta_key,
-					'parent_fk'   => (int) $row->attic_fk,
-					'parent_name' => $phase['label'] === 'usermeta' ? 'users' : rtrim( $phase['label'], 'meta' ) . 's',
-				],
+				[
+					'rule'        => $this->id(),
+					'target_type' => Finding::TYPE_META,
+					// The row id is the addressable target — quarantine needs to
+					// find exactly this row, and meta keys are not unique.
+					'target_key'  => $phase['label'] . ':' . (int) $row->attic_meta_id,
+					'size_bytes'  => (int) $row->attic_size,
+					'confidence'  => Finding::CONF_HIGH,
+					'evidence'    => [
+						'reason'      => 'parent_row_missing',
+						'meta_table'  => $phase['label'],
+						'meta_id'     => (int) $row->attic_meta_id,
+						// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- an array key in the evidence payload, not a query argument.
+						'meta_key'    => (string) $row->attic_meta_key,
+						'parent_fk'   => (int) $row->attic_fk,
+						'parent_name' => $phase['label'] === 'usermeta' ? 'users' : rtrim( $phase['label'], 'meta' ) . 's',
+					],
+				]
 			);
 		}
 
