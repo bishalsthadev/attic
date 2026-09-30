@@ -12,7 +12,8 @@ Check progress weekly:
 ## Phase 1: Fix the listing (this week)
 
 - [x] Rewrite readme intro around the Site Health warning, move developer detail down
-- [x] Tags: `database, cleanup, database cleanup, site health, performance` (the niche ones like "autoloaded options" had 0–2 plugins, so no tag-page traffic; search still matches them via title, short description and FAQ)
+- [x] Tags: `autoloaded options, database cleanup, site health, orphaned tables, cleanup`. The broad set (`database, cleanup, database cleanup, site health, performance`) shipped in 2.1.0 cost rank: "autoloaded options" fell 58 → 69 and "orphaned tables" 86 → out of the top 250 (checked 2026-09-30). Tags weigh in search even when few plugins use them.
+  - [ ] Push the new Tags line to SVN `trunk/readme.txt` and `tags/2.1.0/readme.txt` (no version bump) around 2026-10-07, then re-check ranks
 - [x] Add FAQ: "How do I fix 'Autoloaded options could affect performance'?" and "Will this make my site faster?"
 - [x] Add `== Screenshots ==` captions
 - [ ] Build a messy test site: install/activate/delete ~15 popular plugins (WooCommerce, Yoast, Elementor, Jetpack, Wordfence, WPForms, Rank Math…) so there are real findings

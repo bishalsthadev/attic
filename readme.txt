@@ -1,6 +1,6 @@
 === Attic — Safe Database Cleanup (Undo-Friendly) ===
 Contributors: rainynewt
-Tags: database, cleanup, database cleanup, site health, performance
+Tags: autoloaded options, database cleanup, site health, orphaned tables, cleanup
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
