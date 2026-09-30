@@ -169,8 +169,7 @@ Attic correctly detects network-active plugins and never flags their data as orp
 2. Finding evidence: whether the owning plugin is on disk and how many code references were found.
 3. Quarantine: restore a whole batch in one click within the 30-day window.
 4. Autoload trend chart against Site Health's 800 KB limit.
-5. Settings: scheduled scans, email digest and purge window.
-6. Multisite network dashboard with per-site autoload and scan status.
+5. Settings: scan thresholds, quarantine purge window and scheduled scans.
 
 == Changelog ==
 
