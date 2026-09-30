@@ -4,7 +4,7 @@ Tags: database, cleanup, database cleanup, site health, performance
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.1
+Stable tag: 2.1.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -173,12 +173,12 @@ Attic correctly detects network-active plugins and never flags their data as orp
 
 == Changelog ==
 
-= 2.0.1 =
-* Compatibility: Now runs on WordPress 5.6+ and PHP 7.4+ (previously WordPress 6.5+ and PHP 8.1+). Tested on WordPress 5.6 with PHP 7.4 and on WordPress 7.1 with PHP 8.2.
-* Fix: Leftover tables from known plugins (Yoast, Elementor and others) were stuck at "review" because Attic's own attribution map counted as a code reference. They now reach high confidence when the plugin is gone. Re-scanning is recommended.
-* Fix: Quarantining from the Findings page left a blank screen instead of the confirmation, because the redirect ran after the page had started rendering. The quarantine itself always worked.
-* Fix: `wp attic scan` crashed with a fatal error when showing its progress bar.
-* Improved: Clearer plugin description, new FAQ entries and a demo video.
+= 2.1.0 =
+* New: Attic now works on older sites too. It needs WordPress 5.6 or newer and PHP 7.4 or newer (before, it needed WordPress 6.5 and PHP 8.1).
+* Improved: Leftover database tables from plugins you've deleted, such as Yoast SEO or Elementor, are now correctly marked as safe to clean up. Before, Attic was being too cautious and asked you to review them. Run a new scan after updating to see the difference.
+* Fixed: After quarantining items from the Findings page, you could be left looking at a blank screen. Your items were always quarantined safely; now you see the confirmation message as you should.
+* Fixed: The `wp attic scan` command (for people who manage sites from the command line) could crash while showing its progress bar.
+* Improved: A clearer plugin description, answers to common questions, and a short demo video.
 
 = 2.0.0 =
 * New: Orphaned meta detection (post, comment, user, term meta with a missing parent row).
@@ -202,5 +202,5 @@ Attic correctly detects network-active plugins and never flags their data as orp
 
 == Upgrade Notice ==
 
-= 2.0.1 =
-Fixes leftover tables from known plugins never reaching high confidence, a blank screen after quarantining, and a crash in `wp attic scan`. Re-scan after updating.
+= 2.1.0 =
+Now works on WordPress 5.6+ and PHP 7.4+. Fixes a blank screen after quarantining and correctly flags leftover tables from deleted plugins. Run a new scan after updating.

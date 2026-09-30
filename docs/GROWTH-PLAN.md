@@ -19,7 +19,7 @@ Check progress weekly:
 - [ ] Capture 6 screenshots matching the captions in readme.txt, 1280px+ wide, PNG, no personal data
   1. Scan results  2. Finding evidence  3. Quarantine  4. Trend chart  5. Settings  6. Network dashboard
 - [ ] Save as `.wordpress/screenshot-1.png` … `screenshot-6.png`
-- [ ] Push to SVN (a readme-only change needs no version bump; 2.0.1 ships the readme anyway):
+- [ ] Push to SVN (a readme-only change needs no version bump; 2.1.0 ships the readme anyway):
   ```sh
   svn co https://plugins.svn.wordpress.org/attic-safe-database-audit svn-attic
   cp .wordpress/screenshot-*.png svn-attic/assets/
