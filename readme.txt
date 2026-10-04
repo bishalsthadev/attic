@@ -4,7 +4,7 @@ Tags: autoloaded options, database cleanup, site health, orphaned tables, cleanu
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.0
+Stable tag: 2.1.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -173,6 +173,9 @@ Attic correctly detects network-active plugins and never flags their data as orp
 
 == Changelog ==
 
+= 2.1.1 =
+* Improved: Clearer plugin directory tags, so Attic is easier to find when you search for help with autoloaded options or orphaned tables. No code changes.
+
 = 2.1.0 =
 * New: Attic now works on older sites too. It needs WordPress 5.6 or newer and PHP 7.4 or newer (before, it needed WordPress 6.5 and PHP 8.1).
 * Improved: Leftover database tables from plugins you've deleted, such as Yoast SEO or Elementor, are now correctly marked as safe to clean up. Before, Attic was being too cautious and asked you to review them. Run a new scan after updating to see the difference.
@@ -201,6 +204,9 @@ Attic correctly detects network-active plugins and never flags their data as orp
 * Initial plugin release: read-only database audit with quarantine-based undo, five detection rules, budgeted scan engine, reference scanning, quarantine with batch restore, and attribution map.
 
 == Upgrade Notice ==
+
+= 2.1.1 =
+Listing update only. No code changes.
 
 = 2.1.0 =
 Now works on WordPress 5.6+ and PHP 7.4+. Fixes a blank screen after quarantining and correctly flags leftover tables from deleted plugins. Run a new scan after updating.

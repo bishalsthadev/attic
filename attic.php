@@ -3,7 +3,7 @@
  * Plugin Name:       Attic — Safe Database Cleanup (Undo-Friendly)
  * Plugin URI:        https://wordpress.org/plugins/attic-safe-database-audit/
  * Description:       Safely cleans up database bloat left by old plugins — quarantines instead of deleting, and checks your code first.
- * Version:           2.1.0
+ * Version:           2.1.1
  * Requires at least: 5.6
  * Tested up to:      7.1
  * Requires PHP:      7.4
@@ -16,7 +16,7 @@
 
 namespace Attic;
 
-const ATTIC_VERSION    = '2.1.0';
+const ATTIC_VERSION    = '2.1.1';
 const ATTIC_DB_VERSION = '2';
 const ATTIC_FILE       = __FILE__;
 const ATTIC_URL        = 'https://wordpress.org/plugins/attic-safe-database-audit/';
