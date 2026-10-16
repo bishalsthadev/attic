@@ -8,6 +8,18 @@ defined( 'ABSPATH' ) || exit;
 
 final class ScanPage {
 
+	public static function url(): string {
+		return admin_url( 'tools.php?page=' . Menu::PAGE_SLUG );
+	}
+
+	public static function findings_url( int $scan_id = 0 ): string {
+		$args = [ 'page' => Menu::PAGE_SLUG, 'view' => 'findings' ];
+		if ( $scan_id > 0 ) {
+			$args['scan'] = $scan_id;
+		}
+		return add_query_arg( $args, admin_url( 'tools.php' ) );
+	}
+
 	public static function render(): void {
 		if ( ! Caps::current_user_can() ) {
 			wp_die( esc_html__( 'You do not have permission to run Attic scans.', 'attic-safe-database-audit' ) );
@@ -56,10 +68,12 @@ final class ScanPage {
 				$ids = array_map( 'absint', (array) ( $_POST['finding_ids'] ?? [] ) );
 				$ids = array_values( array_filter( $ids ) );
 				if ( $ids ) {
+					$before = \Attic\Support\Summary::live_autoload_bytes();
 					$result = \Attic\Quarantine\Quarantine::quarantine_finding_ids(
 						$ids,
 						sanitize_text_field( wp_unslash( $_POST['note2'] ?? '' ) )
 					);
+					$after  = \Attic\Support\Summary::live_autoload_bytes();
 					wp_safe_redirect(
 						add_query_arg(
 							[
@@ -69,6 +83,8 @@ final class ScanPage {
 								'quarantined' => $result['quarantined'],
 								'skipped'     => $result['skipped'],
 								'batch'       => $result['batch_id'],
+								'al_before'   => $before,
+								'al_after'    => $after,
 							],
 							admin_url( 'tools.php' )
 						)
@@ -119,6 +135,22 @@ final class ScanPage {
 						'attic-safe-database-audit'
 					),
 					$skipped
+				);
+			}
+
+			// The screenshot-worthy line: what the cleanup did to the number
+			// Site Health checks. Only shown when autoload actually moved.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET notice params.
+			$al_before = absint( wp_unslash( $_GET['al_before'] ?? 0 ) );
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only GET notice params.
+			$al_after = absint( wp_unslash( $_GET['al_after'] ?? 0 ) );
+			if ( $count > 0 && $al_before > $al_after && ( $al_before - $al_after ) >= 1024 ) {
+				$message .= ' ' . sprintf(
+					/* translators: 1: size before, 2: size after, 3: percentage reduction */
+					__( 'Autoloaded data: %1$s → %2$s (%3$s%% smaller).', 'attic-safe-database-audit' ),
+					size_format( $al_before ),
+					size_format( $al_after ),
+					number_format_i18n( ( $al_before - $al_after ) / $al_before * 100, 0 )
 				);
 			}
 

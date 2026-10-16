@@ -43,13 +43,14 @@ The listing looks untrustworthy at 0 ratings, and wordpress.org search ranks it 
 - [ ] Goal: 5 reviews
 - [ ] Reply to every review and support thread within 24h (resolved-thread % is shown on the listing)
 
-## Phase 3: Product changes that bring users (release 2.1.0)
+## Phase 3: Product changes that bring users (shipped in 2.2.0)
 
-- [ ] **Site Health integration**: filter `site_status_test_result` for core's `autoloaded_options` test and add an "Analyze with Attic" link to that warning. This is where users meet the problem.
+- [x] **Site Health integration**: filter `site_status_test_result` for core's `autoloaded_options` test and add an "Analyze with Attic" link to that warning. This is where users meet the problem. Plus Attic's own `attic_leftovers` Site Health test.
 - [ ] **Name the offenders**: "Elementor left 340 KB" instead of "unknown prefix". The attribution map already knows this; named results get screenshotted and shared.
-- [ ] **First-scan notice**: a single dismissible notice after activation: "Run your first scan"
-- [ ] **Result summary**: show "Autoload: 2.1 MB → 640 KB" after a quarantine (easy to screenshot and share)
-- [ ] **Review ask**: once, after a successful quarantine, with a dismiss option. Don't ask again.
+- [x] **First-scan notice**: a single dismissible notice after activation: "Run your first scan" (Dashboard and Plugins screens only)
+- [x] **Result summary**: show "Autoload: 2.1 MB → 640 KB" after a quarantine (easy to screenshot and share)
+- [x] **Review ask**: once, after a kept (un-restored) quarantine, with a dismiss option. Don't ask again.
+- [x] **Retention**: "Database Health" dashboard widget, weekly scheduled scans by default on fresh installs (no email until an address is set). Active installs only count sites that keep the plugin on, so these matter more than downloads.
 - [ ] Decide on PHP 7.4 support. Older neglected sites are the target market; check https://wordpress.org/about/stats/
 - [x] Add `Plugin URI:` to the attic.php header. Set to the wordpress.org page for now (the GitHub repo is private); switch it to the landing page once that exists.
 - [ ] Ship small updates every 2–4 weeks and bump `Tested up to` on every WP major
@@ -112,8 +113,8 @@ Each article: the exact search phrase in the title/H1/URL, real screenshots, a l
 ## wordpress.org search: what actually moves rank
 
 Roughly in order of weight:
-1. **Plugin name** (the `===` line in readme). The biggest keyword signal. Current: "Attic — Safe Database Cleanup (Undo-Friendly)".
-   Experiment later: "Attic — Autoload & Database Cleanup (Undo-Friendly)" to target "autoload". Change one thing at a time and watch rank for 2–3 weeks.
+1. **Plugin name** (the `===` line in readme). The biggest keyword signal. Current: "Attic – Autoload & Database Cleanup (Undo-Friendly)" (was "Attic — Safe Database Cleanup (Undo-Friendly)" until 2.1.1).
+   **Experiment running since 2.2.0 (2026-10-16):** renamed to "Attic – Autoload & Database Cleanup (Undo-Friendly)" to target "autoload". Baseline the day before: "autoloaded options" #59/365, "orphaned tables" #79/482, "plugin leftovers" #155/746, "database cleanup" #168/3256, "site health" not in top 200. Re-check 2026-10-30 and 2026-11-06. Also check "autoload" and "autoload optimizer". If "autoloaded options" and "orphaned tables" both lose rank, revert the name in readme.txt (trunk + stable tag, no version bump needed).
 2. **Active installs**: comes from everything else in this plan
 3. **Ratings**: count and average
 4. **Support**: resolved-thread percentage

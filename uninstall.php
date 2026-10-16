@@ -48,6 +48,7 @@ function attic_uninstall_site(): void {
 			'attic_usage_requests',
 			'attic_ref_index',
 			'attic_map_version',
+			'attic_notices',
 		] as $attic_option
 	) {
 		delete_option( $attic_option );

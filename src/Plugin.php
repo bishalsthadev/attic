@@ -39,9 +39,15 @@ final class Plugin {
 		if ( is_admin() ) {
 			Menu::init();
 			Scanner::init_ajax();
+			Admin\DashboardWidget::init();
+			Admin\Notices::init();
 		}
 
 		Multisite\NetworkAdmin::init();
+
+		// Two filters, no work until Site Health runs. Registered outside the
+		// admin check because core also runs the tests from cron and REST.
+		Admin\SiteHealth::init();
 	}
 
 	/**
@@ -52,6 +58,21 @@ final class Plugin {
 		return is_admin()
 			|| wp_doing_cron()
 			|| ( defined( 'WP_CLI' ) && \WP_CLI );
+	}
+
+	/**
+	 * Defaults for a brand-new install only (activation never fires on a
+	 * plugin update, and an existing settings row is left untouched).
+	 *
+	 * Weekly scans keep the dashboard widget and Site Health check current
+	 * without anyone remembering to rescan. No email recipient is set, so
+	 * nothing is mailed until the site owner opts in.
+	 */
+	public static function apply_install_defaults(): void {
+		if ( false !== get_option( Settings::OPTION, false ) ) {
+			return;
+		}
+		add_option( Settings::OPTION, [ 'schedule_frequency' => 'weekly' ], '', false );
 	}
 
 	/**

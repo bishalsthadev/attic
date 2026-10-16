@@ -1,10 +1,10 @@
-=== Attic — Safe Database Cleanup (Undo-Friendly) ===
+=== Attic – Autoload & Database Cleanup (Undo-Friendly) ===
 Contributors: rainynewt
 Tags: autoloaded options, database cleanup, site health, orphaned tables, cleanup
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.1
+Stable tag: 2.2.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -45,7 +45,10 @@ Which rule fired, which plugin the data belongs to, whether that plugin is still
 
 = Also included =
 
-* **Scheduled scans** (daily, weekly or monthly) with an email digest of new and resolved findings
+* **Site Health integration**: an "Analyze with Attic" button on core's autoloaded options warning, plus a Site Health check of its own for leftover plugin data
+* **Dashboard widget**: your autoload size against the Site Health limit, what the last scan found, and when the next scan runs
+* **Before and after**: after a cleanup, see exactly how much your autoloaded data shrank
+* **Scheduled scans** (weekly by default on new installs; daily, weekly or monthly) with an optional email digest of new and resolved findings
 * **Autoload trend chart** over your last 10 scans, exportable as PNG or CSV
 * **WP-CLI**: `wp attic scan`, `wp attic findings`, `wp attic quarantine`
 * **Multisite** network dashboard with per-site scan status
@@ -173,6 +176,14 @@ Attic correctly detects network-active plugins and never flags their data as orp
 
 == Changelog ==
 
+= 2.2.0 =
+* New: Site Health integration. When Site Health warns that autoloaded options could affect performance, an "Analyze with Attic" button takes you straight to the cause. Attic also adds its own Site Health check that reports leftover plugin data from your last scan.
+* New: A "Database Health" dashboard widget shows how much data loads on every page compared with the Site Health limit, what your last scan found, and when the next scan runs.
+* New: After you quarantine items, Attic shows how much your autoloaded data shrank, for example "1.2 MB → 640 KB (47% smaller)".
+* New: New installs run a weekly scheduled scan by default, so the dashboard widget and Site Health check stay current. Nothing is emailed unless you add an address in Settings, and you can turn scans off at any time. Existing settings are not changed.
+* New: A one-time "Run your first scan" notice after activation, and Scan and Settings links on the Plugins screen.
+* Improved: Renamed to "Attic – Autoload & Database Cleanup (Undo-Friendly)" to say more clearly what it does. Same plugin, same settings.
+
 = 2.1.1 =
 * Improved: Clearer plugin directory tags, so Attic is easier to find when you search for help with autoloaded options or orphaned tables. No code changes.
 
@@ -204,6 +215,9 @@ Attic correctly detects network-active plugins and never flags their data as orp
 * Initial plugin release: read-only database audit with quarantine-based undo, five detection rules, budgeted scan engine, reference scanning, quarantine with batch restore, and attribution map.
 
 == Upgrade Notice ==
+
+= 2.2.0 =
+Adds Site Health integration, a dashboard widget and a before/after autoload summary after cleanup. No changes to your existing settings.
 
 = 2.1.1 =
 Listing update only. No code changes.
